@@ -174,8 +174,7 @@ class EntityHelperImplTest {
     private static class EntityObject {
         @Id
         private String id;
-        @Parent
-        @IdReference(EntityParent.class)
+        @Parent(EntityParent.class)
         private String parentId;
         @IdReference(EntitySuperParent.class)
         private String superParentId;
@@ -187,8 +186,7 @@ class EntityHelperImplTest {
     private static class EntityParent {
         @Id
         private String id;
-        @Parent
-        @IdReference(EntitySuperParent.class)
+        @Parent(EntitySuperParent.class)
         private String parentId;
         private String name;
     }
@@ -212,8 +210,7 @@ class EntityHelperImplTest {
     private static class EntityParentCollectionReference {
         @Id
         private String id;
-        @Parent
-        @IdReference(collection = "parent-ref")
+        @Parent(collection = "parent-ref")
         private String parentId;
         private String name;
 
