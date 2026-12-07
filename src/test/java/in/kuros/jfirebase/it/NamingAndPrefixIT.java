@@ -25,11 +25,11 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /**
  * Characterises naming strategies and the collection-name prefix. Tests whose name starts with
-
  * "collectionPrefix" use the prefix "fu_" with SNAKE_CASE; the others use SNAKE_CASE alone.
  */
 class NamingAndPrefixIT extends EmulatorTestSupport {
@@ -147,6 +147,15 @@ class NamingAndPrefixIT extends EmulatorTestSupport {
         assertThat(rawDocument("fu_person/p1/fu_employee/e1")).isNull();
         assertThat(rawDocument("person/p1/employee/e1")).isNull();
         assertThat(rawDocument("fu_person/p1/employee/e1")).isNull();
+
+        final Optional<PrefixedEmployee> byId = service.findById(collection(PrefixedPerson.class).withId("p1")
+            .subCollection(PrefixedEmployee.class).withId("e1"));
+        final List<PrefixedEmployee> all = service.find(collection(PrefixedPerson.class).withId("p1")
+            .subCollection(PrefixedEmployee.class));
+
+        // the read path does not find what the write path stored: the entity cannot be read back
+        assertThat(byId).isEmpty();
+        assertThat(all).isEmpty();
     }
 
     @Test

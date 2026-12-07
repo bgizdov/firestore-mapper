@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.google.cloud.Timestamp;
 import com.google.cloud.firestore.WriteResult;
+import in.kuros.jfirebase.exception.PersistenceException;
 import in.kuros.jfirebase.it.entity.Employee;
 import in.kuros.jfirebase.it.entity.Person;
 import in.kuros.jfirebase.it.entity.Person_;
@@ -14,8 +15,12 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ExecutionException;
 
 class TransactionAndBatchIT extends EmulatorTestSupport {
 
@@ -30,6 +35,7 @@ class TransactionAndBatchIT extends EmulatorTestSupport {
         service.create(employee("e2", "p1", 900));
         e1Before = rawDocument("person/p1/employee/e1");
         e2Before = rawDocument("person/p1/employee/e2");
+        // the pause makes the strict timestamp comparisons in the tests reliable
         pause();
     }
 
@@ -81,7 +87,7 @@ class TransactionAndBatchIT extends EmulatorTestSupport {
                                              final String... timestampKeys) {
         final Map<String, Object> raw = rawDocument(path);
         assertThat(raw).isNotNull();
-        final java.util.Set<String> keys = new java.util.HashSet<>(expected.keySet());
+        final Set<String> keys = new HashSet<>(expected.keySet());
         keys.addAll(Arrays.asList(timestampKeys));
         assertThat(raw).containsOnlyKeys(keys.toArray(new String[0]));
         for (final String key : timestampKeys) {
@@ -113,7 +119,7 @@ class TransactionAndBatchIT extends EmulatorTestSupport {
 
     @Test
     void transactionFindById() {
-        final java.util.Optional<Employee> found = service.runTransaction(tx ->
+        final Optional<Employee> found = service.runTransaction(tx ->
             tx.findById(collection(Person.class).withId("p1").subCollection(Employee.class).withId("e1")));
 
         assertThat(found).isPresent();
@@ -131,7 +137,12 @@ class TransactionAndBatchIT extends EmulatorTestSupport {
             tx.set(e);
             tx.create(employee("e3", "p1", 3));
             throw new IllegalStateException("boom");
-        })).hasStackTraceContaining("boom");
+        })).isExactlyInstanceOf(PersistenceException.class)
+            .hasMessageContaining("java.lang.IllegalStateException: boom")
+            .hasCauseExactlyInstanceOf(ExecutionException.class)
+            .cause().hasMessage("java.lang.IllegalStateException: boom")
+            .hasCauseExactlyInstanceOf(IllegalStateException.class)
+            .rootCause().isExactlyInstanceOf(IllegalStateException.class).hasMessage("boom");
 
         assertThat(rawDocument("person/p1/employee/e1")).isEqualTo(e1Before);
         assertThat(rawDocument("person/p1/employee/e2")).isEqualTo(e2Before);
