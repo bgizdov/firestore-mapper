@@ -25,7 +25,7 @@ public abstract class EmulatorTestSupport {
 
     private static final String PROJECT_ID = "jfirebase-it";
     private static final DockerImageName EMULATOR_IMAGE =
-        DockerImageName.parse("gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators");
+        DockerImageName.parse("gcr.io/google.com/cloudsdktool/google-cloud-cli:594.0.0-emulators");
 
     private static final FirestoreEmulatorContainer EMULATOR = new FirestoreEmulatorContainer(EMULATOR_IMAGE);
 
