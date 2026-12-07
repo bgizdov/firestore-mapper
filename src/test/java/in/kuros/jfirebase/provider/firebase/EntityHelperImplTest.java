@@ -14,6 +14,8 @@ import org.apache.commons.lang3.RandomStringUtils;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 import java.lang.reflect.Field;
 import java.util.Date;
 import java.util.Set;
@@ -150,6 +152,30 @@ class EntityHelperImplTest {
         Assertions.assertDoesNotThrow(() ->EntityHelper.INSTANCE.validateIdsNotNull(entityObject));
     }
 
+    // Pins current 1.6.x behaviour that differs from the original documentation (bare @Parent + @IdReference).
+    @Test
+    void bareParentWithIdReferenceIsRejected() {
+        final BareParentWithIdReference object = new BareParentWithIdReference();
+        object.setId("1");
+        object.setParentId("2");
+
+        assertThatThrownBy(() -> EntityHelper.INSTANCE.getDocumentPath(object))
+                .isExactlyInstanceOf(EntityDeclarationException.class)
+                .hasMessageContaining("Parent is missing either value/collection");
+    }
+
+    // Pins current 1.6.x behaviour that differs from the original documentation (@Parent + @IdReference on one field).
+    @Test
+    void parentAndIdReferenceWithSameClassOnOneField() {
+        final ParentAndIdReferenceSameClass object = new ParentAndIdReferenceSameClass();
+        object.setId("1");
+        object.setParentId("2");
+
+        assertThatThrownBy(() -> EntityHelper.INSTANCE.getDocumentPath(object))
+                .isExactlyInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Duplicate key");
+    }
+
     @Test
     void shouldThrowExceptionWhenEntityNotFound() {
         Assertions.assertThrows(EntityDeclarationException.class, () -> EntityHelper.getEntity(Object.class));
@@ -236,5 +262,25 @@ class EntityHelperImplTest {
 
         @UpdateTime
         private Date updateTime;
+    }
+
+    @Data
+    @Entity("bare")
+    private static class BareParentWithIdReference {
+        @Id
+        private String id;
+        @Parent
+        @IdReference(EntityParent.class)
+        private String parentId;
+    }
+
+    @Data
+    @Entity("dup")
+    private static class ParentAndIdReferenceSameClass {
+        @Id
+        private String id;
+        @Parent(EntityParent.class)
+        @IdReference(EntityParent.class)
+        private String parentId;
     }
 }
