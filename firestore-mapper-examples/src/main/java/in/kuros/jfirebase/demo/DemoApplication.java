@@ -15,6 +15,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 public class DemoApplication {
 
@@ -25,7 +26,7 @@ public class DemoApplication {
     }
 
     public static DemoApplication createDemoApplication(final Firestore firestore) {
-        final PersistenceService persistenceService = PersistenceServiceFactory.create(firestore, "in.kuros.jrap.demo.entity");
+        final PersistenceService persistenceService = PersistenceServiceFactory.create(firestore, "in.kuros.jfirebase.demo.entity");
         return new DemoApplication(persistenceService);
     }
 
@@ -133,7 +134,7 @@ public class DemoApplication {
     }
 
     public void queryFindById() {
-        final Employee employee = persistenceService
+        final Optional<Employee> employee = persistenceService
                 .findById(QueryBuilder
                         .collection(Person.class)
                         .withId("1")

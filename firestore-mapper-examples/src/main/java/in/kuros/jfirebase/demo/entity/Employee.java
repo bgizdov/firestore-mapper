@@ -2,7 +2,6 @@ package in.kuros.jfirebase.demo.entity;
 
 import in.kuros.jfirebase.entity.Entity;
 import in.kuros.jfirebase.entity.Id;
-import in.kuros.jfirebase.entity.IdReference;
 import in.kuros.jfirebase.entity.Parent;
 import in.kuros.jfirebase.entity.UpdateTime;
 import lombok.Data;
@@ -17,8 +16,7 @@ public class Employee {
     @Id
     private String employeeId;
 
-    @Parent
-    @IdReference(Person.class)
+    @Parent(Person.class)
     private String personId;
 
     private Date joiningDate;
