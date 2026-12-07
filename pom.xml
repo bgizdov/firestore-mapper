@@ -226,6 +226,8 @@
                     <excludes>
                         <!-- the library rejects the synthetic $jacocoData field that instrumentation adds to metadata classes -->
                         <exclude>in/kuros/jfirebase/it/entity/**</exclude>
+                        <exclude>in/kuros/jfirebase/entity/TestClass_</exclude>
+                        <exclude>in/kuros/jfirebase/entity/TestChildClass_</exclude>
                     </excludes>
                 </configuration>
                 <executions>
