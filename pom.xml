@@ -116,6 +116,14 @@
                         <release>${maven.compiler.release}</release>
                         <debug>true</debug>
                         <encoding>UTF-8</encoding>
+                        <!-- JDK 23+ no longer runs annotation processors found on the classpath; name Lombok explicitly -->
+                        <annotationProcessorPaths>
+                            <path>
+                                <groupId>org.projectlombok</groupId>
+                                <artifactId>lombok</artifactId>
+                                <version>${lombok.version}</version>
+                            </path>
+                        </annotationProcessorPaths>
                     </configuration>
                 </plugin>
                 <plugin>
