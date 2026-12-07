@@ -60,11 +60,11 @@ jobs:
           status=0
           for module in firestore-mapper firestore-mapper-migration; do
             for kind in sources javadoc; do
-              jar="$module/target/$module-2.0.0-$kind.jar"
-              if [ -f "$jar" ]; then
-                echo "found $jar"
+              matches=("$module"/target/"$module"-*-"$kind".jar)
+              if [ -f "${matches[0]}" ]; then
+                echo "found ${matches[0]}"
               else
-                echo "::error::missing $jar"
+                echo "::error::missing $kind jar for $module in $module/target"
                 status=1
               fi
             done
