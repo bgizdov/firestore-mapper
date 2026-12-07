@@ -10,6 +10,9 @@ import io.github.bgizdov.firestore.mapper.exception.PersistenceException;
 import io.github.bgizdov.firestore.mapper.it.entity.Employee;
 import io.github.bgizdov.firestore.mapper.it.entity.Person;
 import io.github.bgizdov.firestore.mapper.it.entity.Person_;
+import io.github.bgizdov.firestore.mapper.metadata.RemoveAttribute;
+import io.github.bgizdov.firestore.mapper.metadata.SetAttribute;
+import io.github.bgizdov.firestore.mapper.metadata.UpdateAttribute;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -168,5 +171,125 @@ class TransactionAndBatchIT extends EmulatorTestSupport {
         assertStored("person/p1", p1Expected, "lastModified");
         assertStored("person/p2", personDoc("p2", "Bob", 25L), "created", "lastModified");
         assertThat(rawDocument("person/p3")).isNull();
+    }
+
+    private static final String[] PERSON_TIMES = {"created", "lastModified"};
+
+    private Map<String, Object> createPerson() {
+        service.create(person("p1", "Ada", 30));
+        final Map<String, Object> before = rawDocument("person/p1");
+        pause();
+        return before;
+    }
+
+    private static Timestamp time(final Map<String, Object> raw, final String key) {
+        return (Timestamp) raw.get(key);
+    }
+
+    private static SetAttribute<Person> setNameAndAge() {
+        return SetAttribute.<Person, String, String>withKeys(Person_.personId, "p1")
+            .set(Person_.name, "Grace")
+            .set(Person_.age, 50);
+    }
+
+    private static RemoveAttribute<Person> removeAge() {
+        return RemoveAttribute.<Person, String, String>withKeys(Person_.personId, "p1")
+            .remove(Person_.age);
+    }
+
+    private static UpdateAttribute<Person> updateNameAndAge() {
+        return UpdateAttribute.<Person, String, String>withKeys(Person_.personId, "p1")
+            .update(Person_.name, "Grace")
+            .update(Person_.age, 51);
+    }
+
+    private void assertAttributeSet(final Map<String, Object> before) {
+        final Map<String, Object> raw = assertStored("person/p1", personDoc("p1", "Grace", 50L), PERSON_TIMES);
+        // batch/transaction SetAttribute: created untouched, lastModified stamped with a new Date
+        assertThat(time(raw, "created")).isEqualTo(time(before, "created"));
+        assertThat(time(raw, "lastModified")).isGreaterThan(time(before, "lastModified"));
+    }
+
+    private void assertAttributeRemoved(final Map<String, Object> before) {
+        final Map<String, Object> expected = personDoc("p1", "Ada", null);
+        expected.remove("age");
+        final Map<String, Object> raw = assertStored("person/p1", expected, PERSON_TIMES);
+        assertThat(raw).doesNotContainKey("age");
+        // batch/transaction RemoveAttribute: neither timestamp is touched
+        assertThat(time(raw, "created")).isEqualTo(time(before, "created"));
+        assertThat(time(raw, "lastModified")).isEqualTo(time(before, "lastModified"));
+    }
+
+    private void assertAttributeUpdated(final Map<String, Object> before) {
+        final Map<String, Object> raw = assertStored("person/p1", personDoc("p1", "Grace", 51L), PERSON_TIMES);
+        // batch/transaction UpdateAttribute: created untouched, lastModified stamped with a new Date
+        assertThat(time(raw, "created")).isEqualTo(time(before, "created"));
+        assertThat(time(raw, "lastModified")).isGreaterThan(time(before, "lastModified"));
+    }
+
+    @Test
+    void batchSetAttribute() {
+        final Map<String, Object> before = createPerson();
+
+        final List<WriteResult> results = service.writeInBatch(b -> b.set(setNameAndAge()));
+
+        assertThat(results).hasSize(1);
+        assertAttributeSet(before);
+    }
+
+    @Test
+    void batchRemoveAttribute() {
+        final Map<String, Object> before = createPerson();
+
+        final List<WriteResult> results = service.writeInBatch(b -> b.remove(removeAge()));
+
+        assertThat(results).hasSize(1);
+        assertAttributeRemoved(before);
+    }
+
+    @Test
+    void batchUpdateAttribute() {
+        final Map<String, Object> before = createPerson();
+
+        final List<WriteResult> results = service.writeInBatch(b -> b.update(updateNameAndAge()));
+
+        assertThat(results).hasSize(1);
+        assertAttributeUpdated(before);
+    }
+
+    @Test
+    void transactionSetAttribute() {
+        final Map<String, Object> before = createPerson();
+
+        service.runTransaction(tx -> {
+            tx.set(setNameAndAge());
+            return null;
+        });
+
+        assertAttributeSet(before);
+    }
+
+    @Test
+    void transactionRemoveAttribute() {
+        final Map<String, Object> before = createPerson();
+
+        service.runTransaction(tx -> {
+            tx.remove(removeAge());
+            return null;
+        });
+
+        assertAttributeRemoved(before);
+    }
+
+    @Test
+    void transactionUpdateAttribute() {
+        final Map<String, Object> before = createPerson();
+
+        service.runTransaction(tx -> {
+            tx.update(updateNameAndAge());
+            return null;
+        });
+
+        assertAttributeUpdated(before);
     }
 }
