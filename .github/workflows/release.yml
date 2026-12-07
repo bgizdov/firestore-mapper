@@ -1,0 +1,45 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release, without the leading v (the tag v<version> must already exist)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: v${{ inputs.version }}
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: maven
+          server-id: central
+          server-username: CENTRAL_USERNAME
+          server-password: CENTRAL_PASSWORD
+          gpg-private-key: ${{ secrets.GPG_PRIVATE_KEY }}
+          gpg-passphrase: GPG_PASSPHRASE
+      - name: Check the pom version matches the requested version
+        env:
+          REQUESTED_VERSION: ${{ inputs.version }}
+        run: |
+          pom_version="$(./mvnw -B -q -N help:evaluate -Dexpression=project.version -DforceStdout)"
+          if [ "$pom_version" != "$REQUESTED_VERSION" ]; then
+            echo "::error::pom version '$pom_version' does not match requested version '$REQUESTED_VERSION'"
+            exit 1
+          fi
+      - name: Deploy to Central Portal (staged, published by hand)
+        run: ./mvnw -B -Prelease deploy
+        env:
+          CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
+          CENTRAL_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}

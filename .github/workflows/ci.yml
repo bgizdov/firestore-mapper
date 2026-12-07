@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: java ${{ matrix.java }} / bom ${{ matrix.bom }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        java: [17, 25]
+        # "default" builds with the libraries-bom version in the pom; the other cell pins an older Firestore SDK
+        bom: [default, 26.37.0]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+          cache: maven
+      - name: Verify (default libraries-bom)
+        if: matrix.bom == 'default'
+        run: ./mvnw -B verify
+      - name: Verify (libraries-bom ${{ matrix.bom }})
+        if: matrix.bom != 'default'
+        run: ./mvnw -B verify -Dlibraries-bom.version=${{ matrix.bom }}
+      - name: Upload JaCoCo report
+        if: always() && matrix.java == 17 && matrix.bom == 'default'
+        uses: actions/upload-artifact@v7
+        with:
+          name: jacoco-report
+          path: firestore-mapper/target/site/jacoco
+          if-no-files-found: warn
+
+  release-dry-run:
+    name: release profile dry run (java 25)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: maven
+      - name: Package with the release profile (no signing, no tests)
+        run: ./mvnw -B -Prelease -Dgpg.skip=true -DskipTests package
+      - name: Check sources and javadoc jars exist
+        run: |
+          status=0
+          for module in firestore-mapper firestore-mapper-migration; do
+            for kind in sources javadoc; do
+              jar="$module/target/$module-2.0.0-$kind.jar"
+              if [ -f "$jar" ]; then
+                echo "found $jar"
+              else
+                echo "::error::missing $jar"
+                status=1
+              fi
+            done
+          done
+          exit "$status"
