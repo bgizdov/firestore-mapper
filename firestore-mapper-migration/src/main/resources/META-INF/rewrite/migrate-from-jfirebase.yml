@@ -1,0 +1,40 @@
+---
+type: specs.openrewrite.org/v1beta/recipe
+name: io.github.bgizdov.firestore.mapper.migration.MigrateFromJFirebase
+displayName: Migrate from jFirebase to firestore-mapper
+description: >-
+  Renames the jFirebase packages and types to their firestore-mapper equivalents and moves
+  Maven dependencies from the old jFirebase coordinates to io.github.bgizdov:firestore-mapper:2.0.0.
+recipeList:
+  - org.openrewrite.java.ChangeType:
+      oldFullyQualifiedTypeName: in.kuros.jfirebase.entity.JFirebaseTypeResolver
+      newFullyQualifiedTypeName: io.github.bgizdov.firestore.mapper.entity.TypeResolver
+  - org.openrewrite.java.ChangePackage:
+      oldPackageName: in.kuros.jfirebase.provider.firebase
+      newPackageName: io.github.bgizdov.firestore.mapper.provider.firestore
+      recursive: true
+  - org.openrewrite.java.ChangePackage:
+      oldPackageName: in.kuros.jfirebase
+      newPackageName: io.github.bgizdov.firestore.mapper
+      recursive: true
+  - org.openrewrite.maven.ChangeDependencyGroupIdAndArtifactId:
+      oldGroupId: com.github.bgizdov
+      oldArtifactId: jFirebase
+      newGroupId: io.github.bgizdov
+      newArtifactId: firestore-mapper
+      newVersion: 2.0.0
+      overrideManagedVersion: true
+  - org.openrewrite.maven.ChangeDependencyGroupIdAndArtifactId:
+      oldGroupId: in.kuros
+      oldArtifactId: jFirebase
+      newGroupId: io.github.bgizdov
+      newArtifactId: firestore-mapper
+      newVersion: 2.0.0
+      overrideManagedVersion: true
+  - org.openrewrite.maven.ChangeDependencyGroupIdAndArtifactId:
+      oldGroupId: com.github.kuros
+      oldArtifactId: jFirebase
+      newGroupId: io.github.bgizdov
+      newArtifactId: firestore-mapper
+      newVersion: 2.0.0
+      overrideManagedVersion: true
