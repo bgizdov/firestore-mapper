@@ -60,6 +60,7 @@
     </issueManagement>
 
     <properties>
+        <argLine></argLine>
         <guava.version>25.1-jre</guava.version>
         <firebase-admin.version>7.1.1</firebase-admin.version>
         <lombok.version>1.18.22</lombok.version>
@@ -225,7 +226,7 @@
                 <configuration>
                     <excludes>
                         <!-- the library rejects the synthetic $jacocoData field that instrumentation adds to metadata classes -->
-                        <exclude>in/kuros/jfirebase/it/entity/**</exclude>
+                        <exclude>in/kuros/jfirebase/it/entity/*_</exclude>
                         <exclude>in/kuros/jfirebase/entity/TestClass_</exclude>
                         <exclude>in/kuros/jfirebase/entity/TestChildClass_</exclude>
                     </excludes>
