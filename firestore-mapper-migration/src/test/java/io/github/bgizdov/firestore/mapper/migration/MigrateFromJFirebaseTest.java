@@ -29,7 +29,8 @@ class MigrateFromJFirebaseTest implements RewriteTest {
             + " public @interface JFirebaseTypeResolver { Class<? extends DocumentTypeResolver> value(); }",
         "package in.kuros.jfirebase; public interface PersistenceService {}",
         "package in.kuros.jfirebase.provider.firebase; public class PersistenceServiceFactory {}",
-        "package in.kuros.jfirebase.provider.firebase.query; public class QueryBuilder {}",
+        "package in.kuros.jfirebase.provider.firebase.query;"
+            + " public class QueryBuilder { public static String collection() { return \"\"; } }",
         "package in.kuros.jfirebase.metadata; public class Attribute<T, V> {}",
         "package in.kuros.jfirebase.metadata; public class Metadata {}"
     };
@@ -331,9 +332,60 @@ class MigrateFromJFirebaseTest implements RewriteTest {
                 """
                 package com.acme;
 
-                
+                import java.util.List;
+
                 class Unrelated {
                     List<String> names;
+                }
+                """));
+    }
+
+    /** The renamed annotation's import is appended after the existing imports: valid Java, only the order differs. */
+    @Test
+    void rewritesMixedImportsInOneFile() {
+        rewriteRun(java(
+                """
+                package com.acme;
+
+                import static in.kuros.jfirebase.provider.firebase.query.QueryBuilder.collection;
+
+                import in.kuros.jfirebase.entity.DocumentTypeResolver;
+                import in.kuros.jfirebase.entity.Entity;
+                import in.kuros.jfirebase.entity.JFirebaseTypeResolver;
+                import in.kuros.jfirebase.metadata.*;
+                import in.kuros.jfirebase.provider.firebase.PersistenceServiceFactory;
+
+                @Entity("animals")
+                @JFirebaseTypeResolver(Animal.Resolver.class)
+                class Animal {
+                    static class Resolver implements DocumentTypeResolver {}
+
+                    PersistenceServiceFactory factory;
+                    Attribute<Animal, String> name;
+                    Metadata metadata;
+                    String path = collection();
+                }
+                """,
+                """
+                package com.acme;
+
+                import static io.github.bgizdov.firestore.mapper.provider.firestore.query.QueryBuilder.collection;
+
+                import io.github.bgizdov.firestore.mapper.entity.DocumentTypeResolver;
+                import io.github.bgizdov.firestore.mapper.entity.Entity;
+                import io.github.bgizdov.firestore.mapper.metadata.*;
+                import io.github.bgizdov.firestore.mapper.provider.firestore.PersistenceServiceFactory;
+                import io.github.bgizdov.firestore.mapper.entity.TypeResolver;
+
+                @Entity("animals")
+                @TypeResolver(Animal.Resolver.class)
+                class Animal {
+                    static class Resolver implements DocumentTypeResolver {}
+
+                    PersistenceServiceFactory factory;
+                    Attribute<Animal, String> name;
+                    Metadata metadata;
+                    String path = collection();
                 }
                 """));
     }
