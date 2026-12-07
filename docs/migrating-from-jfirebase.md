@@ -37,10 +37,29 @@ How the recipe treats the dependency version:
 
 - The `jitpack.io` repository entry stays. Remove it by hand if nothing else needs it.
 - The package string you pass to `PersistenceServiceFactory.create` names your own entity package. It stays as it is.
+- Import order. The import of the renamed `TypeResolver` annotation is added after your other imports. Reorder imports with your formatter if you care.
 
 ## Gradle
 
-Run the same recipe through the OpenRewrite Gradle plugin, with `io.github.bgizdov:firestore-mapper-migration:2.0.0` as the recipe dependency and `io.github.bgizdov.firestore.mapper.migration.MigrateFromJFirebase` as the active recipe. This has not been tested. Otherwise, change the dependency and the imports by hand using the table above.
+With Gradle the recipe rewrites the Java sources only (the packages and the annotation). It cannot change `build.gradle`: change the dependency there by hand to `io.github.bgizdov:firestore-mapper:2.0.0`. This path is not tested.
+
+A minimal `build.gradle` to run the recipe with the OpenRewrite Gradle plugin:
+
+```groovy
+plugins {
+    id("org.openrewrite.rewrite") version "<latest version>"
+}
+
+rewrite {
+    activeRecipe("io.github.bgizdov.firestore.mapper.migration.MigrateFromJFirebase")
+}
+
+dependencies {
+    rewrite("io.github.bgizdov:firestore-mapper-migration:2.0.0")
+}
+```
+
+Then run `gradle rewriteRun` and review the changes with `git diff`.
 
 ## Firestore emulator
 
@@ -48,7 +67,7 @@ No gaps were found. Every integration test runs on the Firestore emulator.
 
 ## Not new, but worth knowing
 
-The library rejects a bare `@Parent`. Older examples show `@Parent` together with `@IdReference(Person.class)` on the same field. The working form names the parent entity:
+The library rejects a bare `@Parent`. Older examples show `@Parent` together with `@IdReference(Person.class)` on the same field. The working form names the parent entity. Remove `@IdReference` from that field, and do not put both annotations on one field:
 
 ```java
 @Parent(Person.class)

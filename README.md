@@ -1,6 +1,6 @@
 # firestore-mapper
 
-A JPA-style object mapper for Google Cloud Firestore. You annotate plain Java classes, generate or write a small metadata class for each one, and use a `PersistenceService` to create, update, query, delete, and run transactions and batches. It supports sub-collections, partial field updates, and polymorphic documents.
+A JPA-style object mapper for Google Cloud Firestore. You annotate plain Java classes, write a small metadata class by hand for each one, and use a `PersistenceService` to create, update, query, delete, and run transactions and batches. It supports sub-collections, partial field updates, and polymorphic documents.
 
 ## Maven dependency
 
@@ -23,7 +23,7 @@ The library does not bring `google-cloud-firestore` with it. Your application mu
 
 ## Example
 
-An entity:
+An entity (`@Data` is Lombok and generates the getters and setters; the library does not need Lombok, plain getters and setters work):
 
 ```java
 @Data
@@ -73,9 +73,9 @@ System.out.println(adults);
 
 The second argument of `PersistenceServiceFactory.create` is the package that holds your entities and metadata classes. More examples, including sub-collections, transactions and batches, are in `firestore-mapper-examples`.
 
-## Migrating from jFirebase
+## Documentation
 
-See [docs/migrating-from-jfirebase.md](docs/migrating-from-jfirebase.md).
+The [docs](docs/) folder holds the guides. To move from jFirebase, see [docs/migrating-from-jfirebase.md](docs/migrating-from-jfirebase.md).
 
 ## Build and test
 
