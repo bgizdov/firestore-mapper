@@ -14,6 +14,10 @@
     <name>firestore-mapper</name>
     <description>A JPA-style object mapper for Google Cloud Firestore.</description>
 
+    <properties>
+        <coverage.check.skip>false</coverage.check.skip>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>com.google.cloud</groupId>
@@ -72,6 +76,22 @@
         </dependency>
     </dependencies>
 
+    <profiles>
+        <!-- without the emulator integration tests only about 63% of the lines are exercised, so the 80% gate cannot hold; the report is still produced -->
+        <profile>
+            <id>skip-coverage-check-without-its</id>
+            <activation>
+                <property>
+                    <name>skipITs</name>
+                    <value>true</value>
+                </property>
+            </activation>
+            <properties>
+                <coverage.check.skip>true</coverage.check.skip>
+            </properties>
+        </profile>
+    </profiles>
+
     <build>
         <plugins>
             <plugin>
@@ -98,6 +118,7 @@
                             <goal>check</goal>
                         </goals>
                         <configuration>
+                            <skip>${coverage.check.skip}</skip>
                             <rules>
                                 <rule>
                                     <element>BUNDLE</element>
