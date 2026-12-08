@@ -211,7 +211,7 @@ final QueryBuilder<Employee> query = QueryBuilder.withKeys(
 final Optional<Employee> employee = service.findById(query);
 ```
 
-`withKeys` throws an `IllegalArgumentException` if the list is empty. If the entity has a `@Parent` and the parent id is not in the list, it fails with a `NullPointerException` before anything is sent.
+`withKeys` throws an `IllegalArgumentException` if the list is empty. If the entity has a `@Parent` and the parent id is not in the list, it fails with a `NullPointerException` before anything is sent. If the `@Id` or an `@IdReference` value is missing, it throws a `PersistenceException` whose cause names the field ("Id/IdReferences are required: personId").
 
 ## Sub-collections and collection groups
 

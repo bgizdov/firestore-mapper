@@ -17,7 +17,7 @@ The library does not bring `google-cloud-firestore` with it. Your application mu
 ## Requirements
 
 - Java 17+
-- `libraries-bom` 26.37.0 or newer (built against 26.94.0)
+- `libraries-bom` 26.37.0 to 26.94.0 (built against 26.94.0)
 
 ## Example
 
@@ -87,7 +87,7 @@ The [docs](docs/README.md) folder holds the guides. To move from jFirebase, see 
 
 ## Type resolvers
 
-`@JsonTypeInfo`/`@JsonSubTypes` can only look at one property. To decide the concrete class from several fields, annotate the declared class with `@TypeResolver` and implement `DocumentTypeResolver` (public no-argument constructor, one cached instance per annotated class):
+`@JsonTypeInfo`/`@JsonSubTypes` can only look at one property. To decide the concrete class from several fields, annotate the declared class with `@TypeResolver` and implement `DocumentTypeResolver` (public no-argument constructor, one cached instance per resolver class):
 
 <!-- snippet: Shape.java#shape -->
 ```java

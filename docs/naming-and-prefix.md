@@ -34,7 +34,7 @@ With `SNAKE_CASE`, a `displayName` field is stored as `display_name`, and it is 
 
 Some places use the Java field name or the text you pass, and never the strategy:
 
-- **Attribute-based writes.** `set(entity, attribute)`, `set(SetAttribute)`, `update(UpdateAttribute)` and `remove(RemoveAttribute)` use the Java name of the attribute, in the service, in batches and in transactions. This holds for the field names, for the key of a map attribute and for the update-time field, which `set(SetAttribute)` and `update(UpdateAttribute)` write themselves.
+- **Attribute-based writes.** `set(SetAttribute)`, `update(UpdateAttribute)` and `remove(RemoveAttribute)` use the Java name of the attribute, in the service, in batches and in transactions. So does `set(entity, attribute)`, which only the service has. This holds for the field names, for the key of a map attribute and for the update-time field, which `set(SetAttribute)` and `update(UpdateAttribute)` write themselves.
 - `select(Attribute)` sends the Java name.
 - `where*` and `orderBy*` methods that take a `String` field name do not translate it.
 - `updateFields(path, field, value)` does not translate the field.
