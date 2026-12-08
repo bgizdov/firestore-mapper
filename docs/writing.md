@@ -8,13 +8,13 @@
 | `set(entities...)` | all fields, merged | `List<WriteResult>` | set if the entity has none | set |
 | `setOverwrite(entities...)` | all fields, replacing the document | `List<WriteResult>` | set if the entity has none | set |
 | `set(entity, attribute)` | one field | `WriteResult` | not written | not written |
-| `set(SetAttribute)` | the listed fields | `WriteResult` | not written | set |
-| `update(UpdateAttribute)` | the listed fields | `WriteResult` | not written | set |
+| `set(SetAttribute)` | the listed fields | `WriteResult` | not written | set (not refreshed under a naming strategy) |
+| `update(UpdateAttribute)` | the listed fields | `WriteResult` | not written | set (not refreshed under a naming strategy) |
 | `updateFields(path, ...)` | the named fields | `WriteResult` | not written | not written |
 | `remove(RemoveAttribute)` | deletes the listed fields | `WriteResult` | not written | not written |
 | `delete(entities...)` | deletes documents | `List<WriteResult>` | - | - |
 
-A failed write throws `PersistenceException`.
+Errors reported by Firestore are wrapped in a `PersistenceException`. An entity with a missing id or parent id fails earlier, with a different exception: a missing parent id throws `EntityDeclarationException`, and a missing id on `set` or `delete` leaves the Firestore SDK to report the error.
 
 ## `create`
 
@@ -94,7 +94,7 @@ final WriteResult result = service.set(
 
 The update time is set. The create time is not touched. This is the way to change a few fields and bump the update time without writing the rest of the entity.
 
-If a naming strategy is set, an entity with an `@UpdateTime` field ends up with that time under two keys, the translated name and the Java name. See [known behaviours](known-behaviours.md) and [naming and prefix](naming-and-prefix.md).
+Under a naming strategy, `set(SetAttribute)` does not refresh the mapped update-time field. It writes the time under the Java field name, which adds a second key, while the translated key (for example `last_modified`) keeps its old value. `update` behaves the same way. See [known behaviours](known-behaviours.md) and [naming and prefix](naming-and-prefix.md).
 
 ## `update(UpdateAttribute)`
 
@@ -108,7 +108,7 @@ final WriteResult result = service.update(
         .update(Person_.age, 51));
 ```
 
-The listed fields change and the update time is set. The create time stays. If the document does not exist, `update` throws a `PersistenceException` and creates nothing. Use `set` when the document may be missing.
+The listed fields change and the update time is set (see the naming-strategy note under `set(SetAttribute)`). The create time stays. If the document does not exist, `update` throws a `PersistenceException` and creates nothing. Use `set` when the document may be missing.
 
 You can also update one entry of a map field, or a nested value by path:
 
@@ -121,9 +121,9 @@ final WriteResult result = service.update(
         .update(ValuePath.of(130, "salary")));
 ```
 
-`ValuePath.of(value, "salary")` takes the value and then the path of field names to it. A longer path reaches into nested maps.
+`ValuePath.of(value, "salary")` takes the value and then the path of field names to it.
 
-The tests do not pin what `update` does to the other keys of a map when you change one entry. If you must keep the other keys, use `set(SetAttribute)` with a map key as shown above.
+With `update`, a map entry or a `ValuePath` writes the whole top-level field, so the other keys of that map are replaced. To change one key and keep the others, use `set(SetAttribute)` with a map key as shown above. It merges by field path.
 
 ## `updateFields`
 
@@ -144,7 +144,7 @@ fields.put("age", 51);
 final WriteResult result = service.updateFields("person/p1", fields);
 ```
 
-The map form translates each key with the property naming strategy and serializes the values. With a snake-case strategy, `displayName` is written as `display_name`. The single-field form does not translate, so pass the stored name there.
+The map form translates each top-level key with the property naming strategy and serializes the values. With a snake-case strategy, `displayName` is written as `display_name`. The single-field form does not translate, so pass the stored name there.
 
 Neither form changes the create time or the update time.
 
