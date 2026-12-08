@@ -90,6 +90,13 @@
                 <coverage.check.skip>true</coverage.check.skip>
             </properties>
         </profile>
+        <!-- the security profile runs with -DskipTests, so there is no coverage data and the 80% gate would fail; that profile checks security only -->
+        <profile>
+            <id>security</id>
+            <properties>
+                <coverage.check.skip>true</coverage.check.skip>
+            </properties>
+        </profile>
     </profiles>
 
     <build>
