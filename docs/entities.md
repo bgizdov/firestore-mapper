@@ -1,6 +1,6 @@
 # Entities
 
-An entity is a plain Java class that maps to one Firestore collection. Each entity needs a hand-written metadata class.
+An entity is a plain Java class that maps to one Firestore collection. `create` and `findById` work with the entity alone. Write a metadata class by hand when you need to name fields in queries, in attribute-based `set`, `update` and `remove`, or in `MapAttribute` operations.
 
 ## `@Entity` and the collection name
 
@@ -103,7 +103,7 @@ A field marked `@Transient` is not stored. A field with the Java `transient` mod
 
 ## Metadata classes
 
-Write one metadata class per entity. Name it after the entity with a trailing underscore, such as `Audit_`. The name is only a convention. The library finds the class by its `@Metadata(Audit.class)` annotation.
+Write a metadata class for each entity whose fields you name in queries or updates. Name it after the entity with a trailing underscore, such as `Audit_`. The name is only a convention. The library finds the class by its `@Metadata(Audit.class)` annotation.
 
 <!-- snippet: Audit_.java#audit-metadata -->
 ```java

@@ -40,7 +40,7 @@ firestore-mapper declares `google-cloud-firestore` as `provided`. It does not br
 </dependencies>
 ```
 
-## Write an entity and its metadata class
+## Write an entity and, if you need it, a metadata class
 
 An entity is a plain class with `@Entity` and an `@Id` field. The sample uses Lombok `@Data` for the getters and setters. The library does not need Lombok.
 
@@ -62,7 +62,7 @@ public class Person {
 }
 ```
 
-Next to it, write a metadata class by hand. It holds one `Attribute` per field and is what you pass to queries and updates:
+`create` and `findById` need only the entity. To name fields in queries and updates, write a metadata class by hand. It holds an `Attribute` for each field you want to name, and you pass those attributes to queries and updates:
 
 <!-- snippet: Person_.java#metadata -->
 ```java
