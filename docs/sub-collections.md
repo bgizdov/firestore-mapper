@@ -98,7 +98,7 @@ final Optional<Employee> employee = service.findById(
 final List<Timesheet> all = service.find(collectionGroup(Timesheet.class));
 ```
 
-Filters work on a group query as they do on `collection`; see [querying](querying.md). See [sub-collections and collection groups](querying.md#sub-collections-and-collection-groups) for a filtered example.
+Filters work on a group query as they do on `collection`; see [querying](querying.md). On a real project, a collection-group query that filters or orders on a field needs a collection-group index for that field. The SDK error message links to the page that creates it. The emulator does not check indexes, so see [querying](querying.md#indexes). See [sub-collections and collection groups](querying.md#sub-collections-and-collection-groups) for a filtered example.
 
 ## In transactions and batches
 

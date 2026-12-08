@@ -1,6 +1,6 @@
 # Transactions and batches
 
-`runTransaction` and `writeInBatch` run several writes as one unit. Both hand your function an object with the same write methods. A transaction can also read. What each write method does is described in [writing](writing.md); this page covers what is different inside a transaction or a batch.
+`runTransaction` and `writeInBatch` run several writes as one unit. Both hand your function an object with similar write methods. A transaction can also read. What each write method does is described in [writing](writing.md); this page covers what is different inside a transaction or a batch. The main difference is `set(entity)`: in a batch or a transaction it replaces the whole document (see [`set(entity)` replaces the document](#setentity-replaces-the-document)).
 
 The samples use `Person` and `Employee` from [entities](entities.md).
 
@@ -129,8 +129,8 @@ These rules hold for `WriteBatch` methods, in a batch and in a transaction.
 | --- | --- | --- |
 | `create(entity)` | set | set |
 | `set(entity)` | not set: written as `null` unless the entity already has one | set |
-| `set(SetAttribute)` | not touched | set (not refreshed under a naming strategy; see [`set(SetAttribute)`](writing.md#setsetattribute)) |
-| `update(UpdateAttribute)` | not touched | set (not refreshed under a naming strategy; see [`update(UpdateAttribute)`](writing.md#updateupdateattribute)) |
+| `set(SetAttribute)` | not touched | set (under the Java field name; see [naming and prefix](naming-and-prefix.md#places-that-do-not-use-the-strategy)) |
+| `update(UpdateAttribute)` | not touched | set (under the Java field name; see [naming and prefix](naming-and-prefix.md#places-that-do-not-use-the-strategy)) |
 | `remove(RemoveAttribute)` | not touched | not touched |
 | `update(path, field, value)` | not touched | not touched |
 | `delete(entity)` | - | - |
@@ -138,3 +138,11 @@ These rules hold for `WriteBatch` methods, in a batch and in a transaction.
 The row for `set(entity)` is the one to watch. `PersistenceService.set` sets the create time when the entity has none (see [writing](writing.md)). The batch and transaction `set` does not. If you pass an entity that has no create time, the stored create time becomes `null`. To keep it, load the entity first and pass that one in.
 
 A field is only a create or update time if it has `@CreateTime` or `@UpdateTime`; see [entities](entities.md).
+
+## `set(entity)` replaces the document
+
+In a batch or a transaction, `set(entity)` writes the whole entity with no merge, like `setOverwrite` in [writing](writing.md#setoverwrite). Fields that the class does not map are removed from the stored document, and a `null` field is stored as `null`. `PersistenceService.set` merges instead. To change a few fields inside a batch or a transaction, use `set(SetAttribute)` or `update(UpdateAttribute)`.
+
+## Naming strategies
+
+The attribute-based writes (`set(SetAttribute)`, `update(UpdateAttribute)` and `remove(RemoveAttribute)`) use the Java field name, not the name the naming strategy gives it, here as in the service. This matters only for fields the strategy renames. See [naming and prefix](naming-and-prefix.md#places-that-do-not-use-the-strategy).

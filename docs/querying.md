@@ -112,6 +112,10 @@ final Filter filter = Filter.or(
 final List<Person> found = service.find(collection(Person.class).where(filter));
 ```
 
+## Indexes
+
+On a real Firestore project some queries need an index. The map filter above runs as a collection-group query and needs a collection-group index on the field. The `Filter.or(...)` sample needs a composite index on `name` and `age`. A collection-group query such as the one in [Sub-collections and collection groups](#sub-collections-and-collection-groups) needs a collection-group index on the field it filters. When an index is missing, the SDK error message contains a link that creates it. The Firestore emulator does not check indexes, so a query can work in tests and fail on a real project.
+
 ## Ordering
 
 `orderBy` sorts ascending and `orderByDesc` sorts descending. Each has an `Attribute` form and a `String` form. The `Attribute` form uses the naming strategy.
@@ -207,7 +211,7 @@ final QueryBuilder<Employee> query = QueryBuilder.withKeys(
 final Optional<Employee> employee = service.findById(query);
 ```
 
-`withKeys` throws an `IllegalArgumentException` if the list is empty. It throws an `EntityDeclarationException` if the entity has a `@Parent` and the parent id is not in the list.
+`withKeys` throws an `IllegalArgumentException` if the list is empty. If the entity has a `@Parent` and the parent id is not in the list, it fails with a `NullPointerException` before anything is sent.
 
 ## Sub-collections and collection groups
 

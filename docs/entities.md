@@ -51,7 +51,7 @@ service.create(car); // stored in "car", because Car has its own @Entity
 
 ## `@Id`
 
-Mark one field with `@Id`. Its value is the document id. When you call `create` with an empty id, the library generates one and sets it on the returned entity. When you set the id yourself, it is used as is:
+Mark one field with `@Id`. Its value is the document id. When you call `create` with no id (`null`), the library generates one and sets it on the returned entity. When you set the id yourself, it is used as is:
 
 <!-- snippet: EntityExamples.java#own-id -->
 ```java
@@ -124,7 +124,8 @@ Rules:
 - Its name is the name of a field of the entity.
 - Its type is `Attribute<Entity, FieldType>`.
 - A field of the entity that you do not use in queries or updates may be left out. `Audit_` has no field for `note` or `cache`.
-- A field that is not an `Attribute` is rejected. The library throws an exception when the service is created. Do not put helper constants in a metadata class.
+- A field that is not an `Attribute` is rejected. The library throws an exception when the service is created. Do not put helper constants in a metadata class. A coverage tool that adds fields to classes, such as JaCoCo, is rejected the same way (its added field is not mapped); exclude metadata classes from instrumentation (see [known behaviours](known-behaviours.md)).
+- The fields must be declared on the entity class itself, not inherited. `Car` above inherits `id` and `plate` from `Vehicle`, so `Car_` can have an attribute for `doors` but not for `id` or `plate`.
 
 For a `Map` field, use `MapAttribute<Entity, KeyType, ValueType>`:
 

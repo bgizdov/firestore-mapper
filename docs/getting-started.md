@@ -89,11 +89,13 @@ final Firestore firestore = FirestoreOptions.getDefaultInstance().getService();
 final PersistenceService service = PersistenceServiceFactory.create(firestore, "io.github.bgizdov.firestore.mapper.examples.entity");
 ```
 
+`FirestoreOptions.getDefaultInstance()` uses Application Default Credentials and takes the project from the environment. To use another project or other credentials, build the options yourself.
+
 The factory scans those packages for classes annotated with `@Metadata` and fills their `Attribute` fields. Do this once, when the application starts, before you use any metadata class. The `@EnableMetadata` annotation is not read by the library, so you do not need it.
 
 ## Save and load a document
 
-`create` stores the entity and returns it. If the id field is empty, the library generates an id and sets it on the returned entity. `findById` returns an `Optional`.
+`create` stores the entity and returns it. If the id field is `null`, the library generates an id and sets it on the returned entity. `findById` returns an `Optional`.
 
 <!-- snippet: GettingStartedExamples.java#create-and-find -->
 ```java
