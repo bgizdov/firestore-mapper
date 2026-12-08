@@ -6,8 +6,8 @@
 - [querying.md](querying.md): `find`, `findById`, `findSnapshotById`, filters, ordering, cursors, `select`, `count` and `sum`.
 - [transactions-and-batches.md](transactions-and-batches.md): `runTransaction` and `writeInBatch`.
 - [sub-collections.md](sub-collections.md): `@Parent`, `@IdReference` and collection-group queries.
-- naming-and-prefix.md: property naming strategies and the collection name prefix.
-- types-and-polymorphism.md: `LocalDate`, `LocalDateTime`, `BigDecimal`, `@JsonSubTypes` and `@TypeResolver`.
+- [naming-and-prefix.md](naming-and-prefix.md): property naming strategies and the collection name prefix.
+- [types-and-polymorphism.md](types-and-polymorphism.md): `LocalDate`, `LocalDateTime`, `BigDecimal`, `@JsonSubTypes` and `@TypeResolver`.
 - known-behaviours.md: pinned 1.6.x behaviours and emulator gaps.
 - [migrating-from-jfirebase.md](migrating-from-jfirebase.md): moving an application from jFirebase to firestore-mapper 2.0.0.
 
