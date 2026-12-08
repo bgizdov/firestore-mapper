@@ -12,8 +12,6 @@ A JPA-style object mapper for Google Cloud Firestore. You annotate plain Java cl
 </dependency>
 ```
 
-2.0.0 is not yet published to Maven Central.
-
 The library does not bring `google-cloud-firestore` with it. Your application must declare it, for example through the `libraries-bom`.
 
 ## Requirements
