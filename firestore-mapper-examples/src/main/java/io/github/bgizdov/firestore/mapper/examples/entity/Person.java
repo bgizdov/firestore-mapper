@@ -9,6 +9,7 @@ import lombok.Data;
 
 import java.util.Date;
 
+// tag::entity[]
 @Data
 @Entity("person")
 public class Person {
@@ -23,3 +24,4 @@ public class Person {
     @UpdateTime
     private Date lastModified;
 }
+// end::entity[]

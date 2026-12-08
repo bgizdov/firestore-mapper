@@ -6,6 +6,7 @@ import io.github.bgizdov.firestore.mapper.metadata.Metadata;
 
 import java.util.Date;
 
+// tag::employee-metadata[]
 @Metadata(Employee.class)
 public class Employee_ {
 
@@ -15,5 +16,5 @@ public class Employee_ {
     public static volatile Attribute<Employee, Integer> salary;
     public static volatile MapAttribute<Employee, String, String> phoneNumbers;
     public static volatile Attribute<Employee, Date> modifiedDate;
-
 }
+// end::employee-metadata[]

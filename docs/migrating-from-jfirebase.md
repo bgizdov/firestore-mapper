@@ -69,9 +69,12 @@ No gaps were found. Every integration test runs on the Firestore emulator.
 
 The library rejects a bare `@Parent`. Older examples show `@Parent` together with `@IdReference(Person.class)` on the same field. The working form names the parent entity. Remove `@IdReference` from that field, and do not put both annotations on one field:
 
+<!-- snippet: Pet.java#parent -->
 ```java
 @Parent(Person.class)
 private String personId;
 ```
 
 You can also write `@Parent(collection = "...")`. This has been the case since 2021 and is not a change in 2.0.0.
+
+For other behaviours that can surprise you, see [known behaviours](known-behaviours.md).

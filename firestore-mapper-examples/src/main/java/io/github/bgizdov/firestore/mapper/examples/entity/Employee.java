@@ -9,6 +9,7 @@ import lombok.Data;
 import java.util.Date;
 import java.util.Map;
 
+// tag::employee[]
 @Data
 @Entity("employee")
 public class Employee {
@@ -26,3 +27,4 @@ public class Employee {
     @UpdateTime
     private Date modifiedDate;
 }
+// end::employee[]
