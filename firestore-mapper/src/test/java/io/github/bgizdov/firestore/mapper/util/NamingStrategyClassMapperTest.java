@@ -27,6 +27,9 @@ import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.logging.Handler;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -147,6 +150,42 @@ class NamingStrategyClassMapperTest {
     @IgnoreExtraProperties
     public static class Lenient {
         public String known;
+    }
+
+    public static class Plain {
+        public String known;
+    }
+
+    @Test
+    void unknownPropertyWarningEscapesLineBreaks() {
+        var records = new ArrayList<LogRecord>();
+        Handler handler = new Handler() {
+            @Override
+            public void publish(LogRecord record) {
+                records.add(record);
+            }
+
+            @Override
+            public void flush() {
+            }
+
+            @Override
+            public void close() {
+            }
+        };
+        Logger logger = Logger.getLogger(NamingStrategyClassMapper.class.getName());
+        logger.addHandler(handler);
+        try {
+            NamingStrategyClassMapper.convertToCustomClass(
+                    Map.of("known", "k", "evil\r\nFORGED", "x"), Plain.class, null);
+        } finally {
+            logger.removeHandler(handler);
+        }
+
+        assertThat(records).hasSize(1);
+        String msg = records.get(0).getMessage();
+        assertThat(msg).doesNotContain("\n").doesNotContain("\r");
+        assertThat(msg).contains("evil\\r\\nFORGED");
     }
 
     public static class Tolerant {
