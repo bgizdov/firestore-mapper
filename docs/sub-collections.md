@@ -4,9 +4,10 @@ An entity can live in a sub-collection of another entity. `@Parent` and `@IdRefe
 
 ## One level: `@Parent`
 
-Put `@Parent(X.class)` on a `String` field that holds the id of the parent. `Employee` from [entities](entities.md) does this with `Person`:
+Put `@Parent(X.class)` on a `String` field that holds the id of the parent. `Pet` and `Employee` from [entities](entities.md) do this with `Person`:
 
-```
+<!-- snippet: Pet.java#parent -->
+```java
 @Parent(Person.class)
 private String personId;
 ```
@@ -80,7 +81,7 @@ final List<Employee> employees = service.find(
     collection(Person.class).withId("p1").subCollection(Employee.class));
 ```
 
-`subCollection` returns a query on the sub-collection, so you can add filters to it. To read one document, end with `withId`. On a found entity the parent id field is filled in.
+`subCollection` returns a query on the sub-collection, so you can add filters to it. To read one document, end with `withId`. The parent id field of a found entity holds the value read from the stored document.
 
 <!-- snippet: SubCollectionExamples.java#find-child -->
 ```java

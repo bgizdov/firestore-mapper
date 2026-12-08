@@ -35,7 +35,7 @@ final Optional<Employee> employee = service.runTransaction(tx ->
         .subCollection(Employee.class).withId("e1")));
 ```
 
-The write methods are listed below under [batches](#batches). This sample calls each of them once.
+The write methods are listed below under [batches](#batches). This sample calls the other write methods.
 
 <!-- snippet: TransactionExamples.java#transaction-writes -->
 ```java
@@ -81,7 +81,7 @@ try {
 
 ## Batches
 
-`writeInBatch` takes a consumer of a `WriteBatch`. The writes are collected and sent in one commit. The result is one `WriteResult` per write, in the order you made them.
+`writeInBatch` takes a consumer of a `WriteBatch`. The writes are collected and sent in one commit. The result is one `WriteResult` per write.
 
 <!-- snippet: TransactionExamples.java#batch -->
 ```java
@@ -129,8 +129,8 @@ These rules hold for `WriteBatch` methods, in a batch and in a transaction.
 | --- | --- | --- |
 | `create(entity)` | set | set |
 | `set(entity)` | not set: written as `null` unless the entity already has one | set |
-| `set(SetAttribute)` | not touched | set |
-| `update(UpdateAttribute)` | not touched | set |
+| `set(SetAttribute)` | not touched | set (not refreshed under a naming strategy; see [`set(SetAttribute)`](writing.md#setsetattribute)) |
+| `update(UpdateAttribute)` | not touched | set (not refreshed under a naming strategy; see [`update(UpdateAttribute)`](writing.md#updateupdateattribute)) |
 | `remove(RemoveAttribute)` | not touched | not touched |
 | `update(path, field, value)` | not touched | not touched |
 | `delete(entity)` | - | - |
