@@ -1,0 +1,192 @@
+package io.github.bgizdov.firestore.mapper.it;
+
+import static io.github.bgizdov.firestore.mapper.provider.firestore.query.QueryBuilder.collection;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.google.cloud.Timestamp;
+import com.google.cloud.firestore.Firestore;
+import io.github.bgizdov.firestore.mapper.PersistenceService;
+import io.github.bgizdov.firestore.mapper.it.entity.PrefixedEmployee;
+import io.github.bgizdov.firestore.mapper.it.entity.PrefixedPerson;
+import io.github.bgizdov.firestore.mapper.it.entity.PrefixedPerson_;
+import io.github.bgizdov.firestore.mapper.it.entity.SnakeAudit;
+import io.github.bgizdov.firestore.mapper.it.entity.SnakeAudit_;
+import io.github.bgizdov.firestore.mapper.metadata.RemoveAttribute;
+import io.github.bgizdov.firestore.mapper.metadata.SetAttribute;
+import io.github.bgizdov.firestore.mapper.provider.firestore.PersistenceServiceFactory;
+import io.github.bgizdov.firestore.mapper.util.PropertyNamingStrategies;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInfo;
+
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * Characterises naming strategies and the collection-name prefix. Tests whose name starts with
+ * "collectionPrefix" use the prefix "fu_" with SNAKE_CASE; the others use SNAKE_CASE alone.
+ */
+class NamingAndPrefixIT extends EmulatorTestSupport {
+
+    private static final String PKG = "io.github.bgizdov.firestore.mapper.it.entity";
+
+    @Override
+    protected PersistenceService createService(final Firestore firestore) {
+        return PersistenceServiceFactory.create(firestore, PropertyNamingStrategies.SNAKE_CASE, PKG);
+    }
+
+    @BeforeEach
+    void useSnakeCaseWithPrefixForPrefixTests(final TestInfo info) {
+        if (info.getTestMethod().get().getName().startsWith("collectionPrefix")) {
+            service = PersistenceServiceFactory.create(firestore, "fu_", PropertyNamingStrategies.SNAKE_CASE, PKG);
+        }
+    }
+
+    /**
+     * The naming strategy and the prefix live in a process-wide singleton and the bean mappers are cached per
+     * class, so this class uses its own fixture classes and puts the defaults back afterwards.
+     */
+    @AfterEach
+    void restoreDefaults() {
+        PersistenceServiceFactory.create(firestore, "", PropertyNamingStrategies.NONE, PKG);
+    }
+
+    private SnakeAudit audit(final String id, final String displayName) {
+        final SnakeAudit a = new SnakeAudit();
+        a.setId(id);
+        a.setDisplayName(displayName);
+        return a;
+    }
+
+    private static Map<String, Object> expected(final Object... keysAndValues) {
+        final Map<String, Object> map = new HashMap<>();
+        for (int i = 0; i < keysAndValues.length; i += 2) {
+            map.put((String) keysAndValues[i], keysAndValues[i + 1]);
+        }
+        return map;
+    }
+
+    private Map<String, Object> assertStored(final String path, final Map<String, Object> expected,
+                                             final String... timestampKeys) {
+        final Map<String, Object> raw = rawDocument(path);
+        assertThat(raw).isNotNull();
+        final Set<String> keys = new HashSet<>(expected.keySet());
+        keys.addAll(Arrays.asList(timestampKeys));
+        assertThat(raw).containsOnlyKeys(keys.toArray(new String[0]));
+        for (final String key : timestampKeys) {
+            assertThat(raw.get(key)).as(key).isInstanceOf(Timestamp.class);
+        }
+        final Map<String, Object> rest = new HashMap<>(raw);
+        rest.keySet().removeAll(Arrays.asList(timestampKeys));
+        assertThat(rest).isEqualTo(expected);
+        return raw;
+    }
+
+    @Test
+    void snakeCaseFieldNames() {
+        service.create(audit("a1", "x"));
+
+        assertStored("audit/a1", expected("id", "a1", "display_name", "x", "amount", null),
+            "created_at", "updated_at");
+        assertThat(rawDocument("audit/a1")).doesNotContainKey("displayName");
+    }
+
+    @Test
+    void snakeCaseQueryByAttribute() {
+        service.create(audit("a1", "x"));
+        service.create(audit("a2", "other"));
+
+        final List<SnakeAudit> found = service.find(collection(SnakeAudit.class).whereEqualTo(SnakeAudit_.displayName, "x"));
+
+        assertThat(found).hasSize(1);
+        assertThat(found.get(0).getId()).isEqualTo("a1");
+        assertThat(found.get(0).getDisplayName()).isEqualTo("x");
+    }
+
+    @Test
+    void updateFieldsTranslatesNames() {
+        service.create(audit("a1", "x"));
+        final Map<String, Object> before = rawDocument("audit/a1");
+        final Map<String, Object> fields = new HashMap<>();
+        fields.put("displayName", "y");
+
+        service.updateFields("audit/a1", fields);
+
+        final Map<String, Object> raw = assertStored("audit/a1",
+            expected("id", "a1", "display_name", "y", "amount", null), "created_at", "updated_at");
+        assertThat(raw.get("created_at")).isEqualTo(before.get("created_at"));
+        assertThat(raw.get("updated_at")).isEqualTo(before.get("updated_at"));
+    }
+
+    @Test
+    void collectionPrefixOnTopLevel() {
+        service.create(audit("a1", "x"));
+
+        assertStored("fu_audit/a1", expected("id", "a1", "display_name", "x", "amount", null),
+            "created_at", "updated_at");
+        assertThat(rawDocument("audit/a1")).isNull();
+    }
+
+    @Test
+    void collectionPrefixOnSubCollection() {
+        final PrefixedEmployee e = new PrefixedEmployee();
+        e.setEmployeeId("e1");
+        e.setPersonId("p1");
+        e.setSalary(10);
+        service.create(e);
+
+        // only the sub-collection segment is prefixed; the parent segment keeps its unprefixed name
+        assertStored("person/p1/fu_employee/e1", expected("employee_id", "e1", "person_id", "p1",
+            "joining_date", null, "salary", 10L, "phone_numbers", null), "modified_date");
+        assertThat(rawDocument("fu_person/p1/fu_employee/e1")).isNull();
+        assertThat(rawDocument("person/p1/employee/e1")).isNull();
+        assertThat(rawDocument("fu_person/p1/employee/e1")).isNull();
+
+        final Optional<PrefixedEmployee> byId = service.findById(collection(PrefixedPerson.class).withId("p1")
+            .subCollection(PrefixedEmployee.class).withId("e1"));
+        final List<PrefixedEmployee> all = service.find(collection(PrefixedPerson.class).withId("p1")
+            .subCollection(PrefixedEmployee.class));
+
+        // the read path does not find what the write path stored: the entity cannot be read back
+        assertThat(byId).isEmpty();
+        assertThat(all).isEmpty();
+    }
+
+    @Test
+    void collectionPrefixOnAttributeKeyedPath() {
+        final PrefixedPerson p = new PrefixedPerson();
+        p.setPersonId("p1");
+        p.setName("Ada");
+        p.setAge(30);
+        p.setTags(Arrays.asList("t"));
+        service.create(p);
+        assertThat(rawDocument("person/p1")).isNull();
+        final Map<String, Object> before = rawDocument("fu_person/p1");
+        assertThat(before).isNotNull();
+
+        service.set(SetAttribute.<PrefixedPerson, String, String>withKeys(PrefixedPerson_.personId, "p1")
+            .set(PrefixedPerson_.name, "Grace"));
+
+        // the attribute-keyed set writes the update time under the untranslated field name, next to the
+        // snake-case one written by create()
+        final Map<String, Object> afterSet = assertStored("fu_person/p1", expected("person_id", "p1", "name", "Grace",
+            "age", 30L, "tags", Arrays.asList("t")), "created", "last_modified", "lastModified");
+        assertThat(afterSet.get("last_modified")).isEqualTo(before.get("last_modified"));
+        assertThat((Timestamp) afterSet.get("lastModified")).isGreaterThanOrEqualTo((Timestamp) before.get("last_modified"));
+        assertThat(rawDocument("person/p1")).isNull();
+
+        service.remove(RemoveAttribute.<PrefixedPerson, String, String>withKeys(PrefixedPerson_.personId, "p1")
+            .remove(PrefixedPerson_.age));
+
+        final Map<String, Object> after = assertStored("fu_person/p1", expected("person_id", "p1",
+            "name", "Grace", "tags", Arrays.asList("t")), "created", "last_modified", "lastModified");
+        assertThat(after).doesNotContainKey("age");
+        assertThat(rawDocument("person/p1")).isNull();
+    }
+}
