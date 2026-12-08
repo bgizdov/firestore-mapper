@@ -1,0 +1,140 @@
+# Transactions and batches
+
+`runTransaction` and `writeInBatch` run several writes as one unit. Both hand your function an object with the same write methods. A transaction can also read. What each write method does is described in [writing](writing.md); this page covers what is different inside a transaction or a batch.
+
+The samples use `Person` and `Employee` from [entities](entities.md).
+
+## Transactions
+
+`runTransaction` takes a function and returns what the function returns.
+
+<!-- snippet: TransactionExamples.java#transaction-read-write -->
+```java
+final List<Employee> raised = service.runTransaction(tx -> {
+    final List<Employee> employees =
+        tx.get(collection(Person.class).withId("p1").subCollection(Employee.class));
+    employees.forEach(employee -> {
+        employee.setSalary(employee.getSalary() + 100);
+        tx.set(employee);
+    });
+    return employees;
+});
+```
+
+The `Transaction` has the seven write methods of `WriteBatch` and two read methods:
+
+| Method | Does |
+| --- | --- |
+| `get(query)` | returns the entities that match the query, as a `List` |
+| `findById(query)` | returns an `Optional` with the entity, empty if there is none |
+
+<!-- snippet: TransactionExamples.java#transaction-find-by-id -->
+```java
+final Optional<Employee> employee = service.runTransaction(tx ->
+    tx.findById(collection(Person.class).withId("p1")
+        .subCollection(Employee.class).withId("e1")));
+```
+
+The write methods are listed below under [batches](#batches). This sample calls each of them once.
+
+<!-- snippet: TransactionExamples.java#transaction-writes -->
+```java
+service.runTransaction(tx -> {
+    final Person person = new Person();
+    person.setPersonId("p2");
+    person.setName("Bob");
+    tx.create(person);
+
+    tx.update(UpdateAttribute.<Person, String, String>withKeys(Person_.personId, "p1")
+        .update(Person_.age, 51));
+    tx.update("person/p1", "name", "Grace");
+    tx.remove(RemoveAttribute.<Person, String, String>withKeys(Person_.personId, "p3")
+        .remove(Person_.age));
+
+    final Person gone = new Person();
+    gone.setPersonId("p4");
+    tx.delete(gone);
+    return null;
+});
+```
+
+`set(SetAttribute)` is used the same way as in the batch sample further down.
+
+### When the function throws
+
+If your function throws, nothing is written. The caller gets a `PersistenceException`. Its cause is an `ExecutionException`, and the root cause is the exception you threw.
+
+<!-- snippet: TransactionExamples.java#transaction-rollback -->
+```java
+try {
+    return service.runTransaction(tx -> {
+        final Person person = new Person();
+        person.setPersonId("p5");
+        tx.set(person);
+        throw new IllegalStateException("stop");
+    });
+} catch (final PersistenceException e) {
+    // e.getCause() is an ExecutionException whose cause is the IllegalStateException
+    return null;
+}
+```
+
+## Batches
+
+`writeInBatch` takes a consumer of a `WriteBatch`. The writes are collected and sent in one commit. The result is one `WriteResult` per write, in the order you made them.
+
+<!-- snippet: TransactionExamples.java#batch -->
+```java
+final List<WriteResult> results = service.writeInBatch(batch -> {
+    final Person ada = new Person();
+    ada.setPersonId("p1");
+    ada.setName("Ada");
+    batch.set(ada);
+
+    final Person bob = new Person();
+    bob.setPersonId("p2");
+    bob.setName("Bob");
+    batch.create(bob);
+
+    final Person old = new Person();
+    old.setPersonId("p3");
+    batch.delete(old);
+
+    batch.update("person/p1", "age", 1);
+});
+```
+
+The attribute-based writes need the metadata classes from [entities](entities.md).
+
+<!-- snippet: TransactionExamples.java#batch-attributes -->
+```java
+final List<WriteResult> results = service.writeInBatch(batch -> {
+    batch.set(SetAttribute.<Employee, String, String>withKeys(Employee_.employeeId, "e1")
+        .withKey(Employee_.personId, "p1")
+        .set(Employee_.salary, 120));
+    batch.update(UpdateAttribute.<Person, String, String>withKeys(Person_.personId, "p1")
+        .update(Person_.name, "Grace"));
+    batch.remove(RemoveAttribute.<Person, String, String>withKeys(Person_.personId, "p1")
+        .remove(Person_.age));
+});
+```
+
+If the consumer throws, no commit happens. The exception reaches the caller wrapped in a `PersistenceException`.
+
+## Create and update times
+
+These rules hold for `WriteBatch` methods, in a batch and in a transaction.
+
+| Method | Create time | Update time |
+| --- | --- | --- |
+| `create(entity)` | set | set |
+| `set(entity)` | not set: written as `null` unless the entity already has one | set |
+| `set(SetAttribute)` | not touched | set |
+| `update(UpdateAttribute)` | not touched | set |
+| `remove(RemoveAttribute)` | not touched | not touched |
+| `update(path, field, value)` | not touched | not touched |
+| `delete(entity)` | - | - |
+
+The row for `set(entity)` is the one to watch. `PersistenceService.set` sets the create time when the entity has none (see [writing](writing.md)). The batch and transaction `set` does not. If you pass an entity that has no create time, the stored create time becomes `null`. To keep it, load the entity first and pass that one in.
+
+A field is only a create or update time if it has `@CreateTime` or `@UpdateTime`; see [entities](entities.md).
