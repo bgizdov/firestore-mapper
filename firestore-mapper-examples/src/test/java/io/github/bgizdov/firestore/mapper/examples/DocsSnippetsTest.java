@@ -76,6 +76,22 @@ class DocsSnippetsTest {
         assertThat(violations).as("markers that do not resolve").isEmpty();
     }
 
+    @Test
+    void docsPagesContainMarkedBlocks() throws IOException {
+        final Path root = repositoryRoot();
+        final Path docs = root.resolve("docs");
+        final List<Path> pages = markdownFiles(root).stream()
+                .filter(p -> p.startsWith(docs))
+                .toList();
+        assertThat(pages).as("markdown pages found under docs/").isNotEmpty();
+
+        long marked = 0;
+        for (final Path page : pages) {
+            marked += blocks(root, page).stream().filter(b -> b.marker() != null).count();
+        }
+        assertThat(marked).as("marked java blocks found in docs/*.md").isPositive();
+    }
+
     /** Returns the de-indented region, or null after adding the reason to {@code violations}. */
     private static List<String> resolve(final Path root, final Block block, final List<String> violations) throws IOException {
         final int hash = block.marker().indexOf('#');
