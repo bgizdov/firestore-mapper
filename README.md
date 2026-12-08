@@ -17,7 +17,7 @@ The library does not bring `google-cloud-firestore` with it. Your application mu
 ## Requirements
 
 - Java 17+
-- `libraries-bom` 26.37.0 to 26.94.0 (built against 26.94.0)
+- `libraries-bom` 26.37.0 to 26.94.0 (built against 26.94.0) - use a current one, older versions carry known vulnerabilities
 
 ## Example
 

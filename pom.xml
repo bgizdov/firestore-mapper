@@ -250,6 +250,27 @@
                             </execution>
                         </executions>
                     </plugin>
+                    <!-- SBOM of the published modules (provided scope included: the Firestore SDK is provided) for OSV-Scanner -->
+                    <plugin>
+                        <groupId>org.cyclonedx</groupId>
+                        <artifactId>cyclonedx-maven-plugin</artifactId>
+                        <version>2.9.3</version>
+                        <configuration>
+                            <includeProvidedScope>true</includeProvidedScope>
+                            <outputFormat>json</outputFormat>
+                            <outputName>bom.cdx</outputName>
+                            <excludeArtifactId>firestore-mapper-examples</excludeArtifactId>
+                        </configuration>
+                        <executions>
+                            <execution>
+                                <id>sbom</id>
+                                <phase>package</phase>
+                                <goals>
+                                    <goal>makeAggregateBom</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                    </plugin>
                 </plugins>
             </build>
         </profile>
