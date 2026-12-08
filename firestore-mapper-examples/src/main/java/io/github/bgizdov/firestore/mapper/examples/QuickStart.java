@@ -13,6 +13,7 @@ import java.util.List;
 public class QuickStart {
 
     public static void main(final String[] args) {
+        // tag::quickstart[]
         final Firestore firestore = FirestoreOptions.getDefaultInstance().getService();
         final PersistenceService service = PersistenceServiceFactory.create(firestore, "io.github.bgizdov.firestore.mapper.examples.entity");
 
@@ -23,5 +24,6 @@ public class QuickStart {
 
         final List<Person> adults = service.find(QueryBuilder.collection(Person.class).whereGreaterThan(Person_.age, 18));
         System.out.println(adults);
+        // end::quickstart[]
     }
 }

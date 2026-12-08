@@ -5,6 +5,7 @@ import io.github.bgizdov.firestore.mapper.metadata.Metadata;
 
 import java.util.Date;
 
+// tag::metadata[]
 @Metadata(Person.class)
 public class Person_ {
 
@@ -14,3 +15,4 @@ public class Person_ {
     public static volatile Attribute<Person, Date> created;
     public static volatile Attribute<Person, Date> lastModified;
 }
+// end::metadata[]

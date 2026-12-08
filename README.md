@@ -23,6 +23,7 @@ The library does not bring `google-cloud-firestore` with it. Your application mu
 
 An entity (`@Data` is Lombok and generates the getters and setters; the library does not need Lombok, plain getters and setters work):
 
+<!-- snippet: Person.java#entity -->
 ```java
 @Data
 @Entity("person")
@@ -42,6 +43,7 @@ public class Person {
 
 Its metadata class, used to refer to fields in queries and updates:
 
+<!-- snippet: Person_.java#metadata -->
 ```java
 @Metadata(Person.class)
 public class Person_ {
@@ -56,6 +58,7 @@ public class Person_ {
 
 Create the service, save a document, and run a query:
 
+<!-- snippet: QuickStart.java#quickstart -->
 ```java
 final Firestore firestore = FirestoreOptions.getDefaultInstance().getService();
 final PersistenceService service = PersistenceServiceFactory.create(firestore, "io.github.bgizdov.firestore.mapper.examples.entity");
@@ -73,7 +76,7 @@ The second argument of `PersistenceServiceFactory.create` is the package that ho
 
 ## Documentation
 
-The [docs](docs/) folder holds the guides. To move from jFirebase, see [docs/migrating-from-jfirebase.md](docs/migrating-from-jfirebase.md).
+The [docs](docs/README.md) folder holds the guides. To move from jFirebase, see [docs/migrating-from-jfirebase.md](docs/migrating-from-jfirebase.md).
 
 ## Build and test
 
@@ -86,10 +89,15 @@ The [docs](docs/) folder holds the guides. To move from jFirebase, see [docs/mig
 
 `@JsonTypeInfo`/`@JsonSubTypes` can only look at one property. To decide the concrete class from several fields, annotate the declared class with `@TypeResolver` and implement `DocumentTypeResolver` (public no-argument constructor, one cached instance per annotated class):
 
+<!-- snippet: Shape.java#shape -->
 ```java
 @TypeResolver(ShapeResolver.class)
-public class Shape { ... }
+public class Shape {
+}
+```
 
+<!-- snippet: ShapeResolver.java#resolver -->
+```java
 public class ShapeResolver implements DocumentTypeResolver {
     public Class<?> resolve(Map<String, Object> values) {
         return "round".equals(values.get("kind")) ? Circle.class : null; // null = Shape itself
