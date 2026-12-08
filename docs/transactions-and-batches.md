@@ -35,7 +35,7 @@ final Optional<Employee> employee = service.runTransaction(tx ->
         .subCollection(Employee.class).withId("e1")));
 ```
 
-The write methods are listed below under [batches](#batches). This sample calls the other write methods.
+The write methods are listed below under [batches](#batches). This sample calls `create`, `update(UpdateAttribute)`, `update(path, field, value)`, `remove` and `delete`.
 
 <!-- snippet: TransactionExamples.java#transaction-writes -->
 ```java

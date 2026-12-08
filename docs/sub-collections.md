@@ -4,7 +4,7 @@ An entity can live in a sub-collection of another entity. `@Parent` and `@IdRefe
 
 ## One level: `@Parent`
 
-Put `@Parent(X.class)` on a `String` field that holds the id of the parent. `Pet` and `Employee` from [entities](entities.md) do this with `Person`:
+Put `@Parent(X.class)` on a `String` field that holds the id of the parent. A pet that belongs to a person looks like this (`Employee` from [entities](entities.md) is declared the same way):
 
 <!-- snippet: Pet.java#parent -->
 ```java
