@@ -51,7 +51,7 @@ final PersistenceService service = PersistenceServiceFactory.create(
     "io.github.bgizdov.firestore.mapper.examples.entity");
 ```
 
-The prefix applies to top-level collections and to writes that name a document by its keys, such as `SetAttribute` and `RemoveAttribute`. For a sub-collection, only the sub-collection name gets the prefix: the document is written to `person/p1/fu_employee/e1`, and the parent `person` keeps its name. Reading such an entity back through the service finds nothing. Do not use a prefix with sub-collection entities. See [known behaviours](known-behaviours.md) and [sub-collections](sub-collections.md).
+The prefix applies to top-level collections and to writes that name a document by its keys, such as `SetAttribute` and `RemoveAttribute`. For a sub-collection, only the sub-collection name gets the prefix: the document is written to `person/p1/fu_employee/e1`, and the parent `person` keeps its name. Reading it by its parent path (`collection(Person.class).withId("p1").subCollection(Employee.class)`) looks in `fu_person/p1/fu_employee` and finds nothing. For that reason, do not use a prefix with sub-collection entities. A collection-group query on `Employee` uses the prefixed name `fu_employee`, so it looks where the document was written; this is read from the source and not covered by a test. See [known behaviours](known-behaviours.md) and [sub-collections](sub-collections.md).
 
 There is no factory method for a prefix without a strategy. Use `PropertyNamingStrategies.NONE` for the strategy.
 
@@ -60,5 +60,7 @@ There is no factory method for a prefix without a strategy. Use `PropertyNamingS
 The strategy and the prefix are not kept per service. They are kept in one shared object, so each call to `PersistenceServiceFactory.create` that passes a strategy or a prefix changes them for every service in the JVM.
 
 - The factory methods without a strategy or prefix leave the earlier values in place.
-- Set both once, at start-up, before the first read or write. The mapping of a class is built on first use and then cached, so a later change does not reach classes that were already used.
+- Set both once, at start-up, before the first read or write.
+- The strategy is captured when the mapping of a class is built, on first use. The mapping is then cached, so a later change of strategy does not reach classes that were already used.
+- The prefix is read on every call, so a changed prefix applies at once.
 - A JVM cannot use two strategies, or two prefixes, at the same time.

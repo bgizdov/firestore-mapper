@@ -85,7 +85,7 @@ public class Notice {
 }
 ```
 
-A document with `type` equal to `email` is read as an `EmailNotice`, and `sms` as an `SmsNotice`. Any other value, or a missing `type`, gives a plain `Notice`. Only the `property` form is read. The value of `type` is stored only if the class has a field for it, as `Notice` has. `@JsonTypeInfo` without `@JsonSubTypes` has no effect.
+A document with `type` equal to `email` is read as an `EmailNotice`, and `sms` as an `SmsNotice`. Any other value, or a missing `type`, gives a plain `Notice`. Only the `property` form is read. The library does not write Jackson type information. It stores the bean's own properties only, so `type` holds whatever the field holds. Set it yourself: an `EmailNotice` saved without `setType("email")` is stored with `type` null, and reads back as a plain `Notice`. `@JsonTypeInfo` without `@JsonSubTypes` has no effect.
 
 A subclass that you save as its own entity needs its own `@Entity`. See [entities](entities.md).
 
@@ -113,9 +113,9 @@ The resolver gets the whole document as a map. The keys are the field names as s
 
 - The annotation takes precedence over `@JsonSubTypes` on the same class.
 - The resolver also runs for nested objects and for the elements of a list.
-- Each annotated class has one resolver instance, shared by all reads. It needs a no-argument constructor and must be thread safe.
-- The returned class must be the declared class or a subclass of it. Otherwise reading throws an exception that names both classes.
+- Each resolver class has one instance, shared by all reads. It needs a no-argument constructor and must be thread safe.
+- The returned class must be the class being read or a subclass of it. If it is an unrelated class, reading throws an exception that names both classes. The exception does not apply when you read a subclass directly (see below).
 - An exception thrown in `resolve` is wrapped in one that names the resolver and the class.
 - The map holds missing and non-string values as they are. Check for them.
 
-`@TypeResolver` is inherited, but reading a subclass directly keeps that subclass. `Circle` is read as a `Circle` even when the resolver returns another subclass or `null`, while `Shape` is read as `Circle` or `Shape` as the resolver decides. `@Entity` is the opposite: it is not inherited, and a subclass that you save must declare its own. See [entities](entities.md).
+`@TypeResolver` is inherited, but reading a subclass directly keeps that subclass. `Circle` is read as a `Circle` even when the resolver returns an unrelated class or `null`, while `Shape` is read as `Circle` or `Shape` as the resolver decides. `@Entity` is the opposite: it is not inherited, and a subclass that you save must declare its own. See [entities](entities.md).
