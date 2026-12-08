@@ -76,3 +76,5 @@ private String personId;
 ```
 
 You can also write `@Parent(collection = "...")`. This has been the case since 2021 and is not a change in 2.0.0.
+
+For other behaviours that can surprise you, see [known behaviours](known-behaviours.md).

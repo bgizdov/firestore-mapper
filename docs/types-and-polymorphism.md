@@ -19,6 +19,10 @@ An entity field, or a field of a nested object, can have one of these types.
 
 Not supported: `short`, `char`, arrays, `Set` and other collections that are not a `List`, and maps with keys that are not strings. Using one of these throws an exception, on save and on read.
 
+A `List<? extends Number>` field cannot be read: reading it throws an exception ("Deserializing values to Number is not supported"). Declare the element type, for example `List<Long>`. See [known behaviours](known-behaviours.md).
+
+When a stored number is read into a `double` field, a `long` that a double cannot hold exactly is rejected, with one exception: `Long.MAX_VALUE` is accepted and read as `9.223372036854775807E18`. See [known behaviours](known-behaviours.md).
+
 The sample entity below uses several of them.
 
 <!-- snippet: Invoice.java#invoice -->
