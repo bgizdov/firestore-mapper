@@ -1,7 +1,7 @@
 # firestore-mapper documentation
 
-- getting-started.md: the dependency, the supported SDK range, creating the service and saving a first entity.
-- entities.md: `@Entity`, `@Id`, create and update times, `@Temporal`, `@Transient` and hand-written metadata classes.
+- [getting-started.md](getting-started.md): the dependency, the supported SDK range, creating the service and saving a first entity.
+- [entities.md](entities.md): `@Entity`, `@Id`, create and update times, `@Temporal`, `@Transient` and hand-written metadata classes.
 - writing.md: `create`, `set`, `setOverwrite`, `update`, `updateFields`, `remove` and `delete`.
 - querying.md: `find`, `findById`, `findSnapshotById`, filters, ordering, cursors, `select`, `count` and `sum`.
 - transactions-and-batches.md: `runTransaction` and `writeInBatch`.
