@@ -45,7 +45,7 @@ public class QueryingExamples {
         final List<Person> adults = service.find(
             collection(Person.class)
                 .whereGreaterThanOrEqualTo(Person_.age, 18)
-                .whereNotEqualTo(Person_.name, "Bob"));
+                .whereLessThan(Person_.age, 65));
         // end::where-attribute[]
         return adults;
     }
@@ -68,7 +68,7 @@ public class QueryingExamples {
     public List<Employee> whereMapEntry(final PersistenceService service) {
         // tag::where-map[]
         final List<Employee> found = service.find(
-            collection(Employee.class).whereEqualTo(Employee_.phoneNumbers, "home", "555-0100"));
+            collectionGroup(Employee.class).whereEqualTo(Employee_.phoneNumbers, "home", "555-0100"));
         // end::where-map[]
         return found;
     }

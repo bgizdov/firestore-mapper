@@ -2,7 +2,7 @@
 
 Reads go through `PersistenceService` and a query builder. You start a `QueryBuilder` for an entity class, add conditions, and pass it to `find`, `findById`, `findSnapshotById`, `count` or `sum`. The samples use `Person` and `Employee` from [entities](entities.md), which also explains the metadata classes `Person_` and `Employee_` used by the attribute-based methods.
 
-Every call on a builder changes the same builder and returns it. Calls are applied to the Firestore query in the order you make them.
+The `where*`, `orderBy*`, `limit`, `offset`, cursor and `select` calls change the builder and return the same one. `withId`, `withPath`, `subCollection` and `resultType` return a new builder that does not carry the conditions added so far, so call them first. Conditions are applied to the Firestore query in the order you add them.
 
 ## Starting a query
 
@@ -70,10 +70,10 @@ Each `where*` method adds one condition. When there are several, a document must
 final List<Person> adults = service.find(
     collection(Person.class)
         .whereGreaterThanOrEqualTo(Person_.age, 18)
-        .whereNotEqualTo(Person_.name, "Bob"));
+        .whereLessThan(Person_.age, 65));
 ```
 
-The `Attribute` form is typed: the value must have the type of the attribute. For `whereIn`, `whereNotIn` and `whereArrayContainsAny` you pass a `List`. For `whereArrayContainsAny` the list is `List<Object>`.
+In the `Attribute` form of the comparison methods, `whereEqualTo` and `whereNotEqualTo`, the value must have the type of the attribute. `whereIn` and `whereNotIn` take a `List` of that type. `whereArrayContains` takes one element to look for, as an `Object`. `whereArrayContainsAny` takes a `List<Object>` of elements.
 
 <!-- snippet: QueryingExamples.java#where-in -->
 ```java
@@ -92,12 +92,12 @@ The `Attribute` form translates the attribute name with the configured property 
 
 ### Map fields
 
-For a map field, `whereEqualTo` and `whereNotEqualTo` take the `MapAttribute`, a key and a value. They filter on the field `<field>.<key>`.
+`Employee` has a `@Parent`, so its documents are in sub-collections and the sample uses a collection group (see [sub-collections](sub-collections.md)). For a map field, `whereEqualTo` and `whereNotEqualTo` take the `MapAttribute`, a key and a value. They filter on the field `<field>.<key>`.
 
 <!-- snippet: QueryingExamples.java#where-map -->
 ```java
 final List<Employee> found = service.find(
-    collection(Employee.class).whereEqualTo(Employee_.phoneNumbers, "home", "555-0100"));
+    collectionGroup(Employee.class).whereEqualTo(Employee_.phoneNumbers, "home", "555-0100"));
 ```
 
 ### Filters
