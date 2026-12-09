@@ -8,6 +8,7 @@ An entity field, or a field of a nested object, can have one of these types.
 | --- | --- |
 | `String`, `boolean`/`Boolean` | stored as is |
 | `int`/`Integer`, `long`/`Long`, `float`/`Float`, `double`/`Double` | stored as is; a number read from Firestore is converted to the field type |
+| `Number` | read back as the stored `Long` or `Double`; a non-number value is rejected |
 | `BigDecimal` | see [BigDecimal](#bigdecimal) |
 | `Date`, `Timestamp` | stored as Firestore timestamps |
 | `LocalDate`, `LocalDateTime` | see [LocalDate and LocalDateTime](#localdate-and-localdatetime) |
@@ -19,7 +20,7 @@ An entity field, or a field of a nested object, can have one of these types.
 
 Not supported: `short`, `char`, arrays, `Set` and other collections that are not a `List`, and maps with keys that are not strings. Using one of these throws an exception, on save and on read.
 
-A `List<? extends Number>` field cannot be read: reading it throws an exception ("Deserializing values to Number is not supported"). Declare the element type, for example `List<Long>`. See [known behaviours](known-behaviours.md).
+A `List<? extends Number>` field is read the same way, element by element: each element comes back as the stored `Long` or `Double`. If you need a specific type, declare the element type, for example `List<Long>`.
 
 When a stored number is read into a `double` field, a `long` that a double cannot hold exactly is rejected, `Long.MAX_VALUE` included. Read it into a `long` field instead.
 

@@ -107,6 +107,10 @@ class NamingStrategyClassMapperTest {
         public List<? extends Number> values;
     }
 
+    public static class PlainNumberHolder {
+        public Number value;
+    }
+
     public static class LowerBoundHolder {
         public List<? super Integer> values;
     }
@@ -572,10 +576,25 @@ class NamingStrategyClassMapperTest {
                 "Collections are not supported, please use Lists instead");
         assertDeserializeFails(map("values", map("a", "b")), IntKeyMapHolder.class,
                 "Only Maps with string keys are supported, but found Map with key type class java.lang.Integer");
-        assertDeserializeFails(map("values", java.util.Arrays.asList(1)), NumberHolder.class,
-                "Deserializing values to Number is not supported (found in field 'values.[0]')");
         assertDeserializeFails(map("values", java.util.Arrays.asList(1)), LowerBoundHolder.class,
                 "Generic lower-bounded wildcard types are not supported");
+    }
+
+    @Test
+    void numberElementsAreReadAsStored() {
+        assertThat(read(map("values", java.util.Arrays.asList(1L, 2.5d)), NumberHolder.class).values)
+                .isEqualTo(java.util.Arrays.asList(1L, 2.5d));
+    }
+
+    @Test
+    void numberFieldIsReadAsStored() {
+        assertThat(read(map("value", 7L), PlainNumberHolder.class).value).isEqualTo(7L);
+    }
+
+    @Test
+    void nonNumberIntoNumberIsRejected() {
+        assertDeserializeFails(map("value", "x"), PlainNumberHolder.class,
+                "Failed to convert value of type java.lang.String to Number");
     }
 
     // ---- deserialization of containers and beans ----------------------------------------------------------------
