@@ -547,10 +547,15 @@ class NamingStrategyClassMapperTest {
     }
 
     @Test
-    void longMaxValueSlipsPastThePrecisionLossGuardWhenReadAsDouble() {
-        // Long.MAX_VALUE becomes 2^63 as a double, and Double.longValue() saturates back to Long.MAX_VALUE
-        assertThat(read(map("primitiveDouble", Long.MAX_VALUE), Scalars.class).primitiveDouble)
-                .isEqualTo(9.223372036854775807E18d);
+    void longMaxValueIsRejectedWhenReadAsDouble() {
+        assertDeserializeFails(map("primitiveDouble", Long.MAX_VALUE), Scalars.class,
+                "Loss of precision while converting number to double: 9223372036854775807. Did you mean to use a 64-bit long instead?");
+    }
+
+    @Test
+    void longMinValueIsAcceptedWhenReadAsDouble() {
+        assertThat(read(map("primitiveDouble", Long.MIN_VALUE), Scalars.class).primitiveDouble)
+                .isEqualTo(-9.223372036854775808E18d);
     }
 
     @Test

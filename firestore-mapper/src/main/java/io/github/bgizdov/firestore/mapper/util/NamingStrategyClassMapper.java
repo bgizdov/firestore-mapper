@@ -483,7 +483,7 @@ public class NamingStrategyClassMapper {
         } else if (o instanceof Long) {
             Long value = (Long) o;
             Double doubleValue = ((Long) o).doubleValue();
-            if (doubleValue.longValue() == value) {
+            if (new BigDecimal(doubleValue).compareTo(BigDecimal.valueOf(value)) == 0) {
                 return doubleValue;
             } else {
                 throw deserializeError(

@@ -21,7 +21,7 @@ Not supported: `short`, `char`, arrays, `Set` and other collections that are not
 
 A `List<? extends Number>` field cannot be read: reading it throws an exception ("Deserializing values to Number is not supported"). Declare the element type, for example `List<Long>`. See [known behaviours](known-behaviours.md).
 
-When a stored number is read into a `double` field, a `long` that a double cannot hold exactly is rejected, with one exception: `Long.MAX_VALUE` is accepted and read as `9.223372036854775807E18`. See [known behaviours](known-behaviours.md).
+When a stored number is read into a `double` field, a `long` that a double cannot hold exactly is rejected, `Long.MAX_VALUE` included. Read it into a `long` field instead.
 
 The sample entity below uses several of them.
 
