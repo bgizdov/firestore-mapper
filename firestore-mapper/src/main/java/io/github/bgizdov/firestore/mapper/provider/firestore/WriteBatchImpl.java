@@ -75,8 +75,9 @@ public class WriteBatchImpl implements WriteBatch {
 
         final Optional<String> updateTimeField = entityHelper.getUpdateTimeFieldName(declaringClass);
         updateTimeField.ifPresent(name -> {
-            valueMap.put(name, new Date());
-            fieldPaths.add(FieldPath.of(name));
+            final String storedName = attributeValueHelper.storedName(name);
+            valueMap.put(storedName, new Date());
+            fieldPaths.add(FieldPath.of(storedName));
         });
 
         final DocumentReference documentReference = firestore.document(entityHelper.getDocumentPath(keyAttributes));
@@ -104,7 +105,7 @@ public class WriteBatchImpl implements WriteBatch {
         attributeValueHelper.addValuePaths(valueMap, UpdateAttribute.Helper.getValuePaths(updateAttribute));
         final Optional<String> updateTimeField = entityHelper.getUpdateTimeFieldName(UpdateAttribute.Helper.getDeclaringClass(updateAttribute));
         updateTimeField.ifPresent(name -> {
-            valueMap.put(name, new Date());
+            valueMap.put(attributeValueHelper.storedName(name), new Date());
         });
 
         final String documentPath = entityHelper.getDocumentPath(UpdateAttribute.Helper.getKeys(updateAttribute));

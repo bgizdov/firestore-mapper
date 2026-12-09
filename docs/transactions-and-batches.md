@@ -129,8 +129,8 @@ These rules hold for `WriteBatch` methods, in a batch and in a transaction.
 | --- | --- | --- |
 | `create(entity)` | set | set |
 | `set(entity)` | not set: written as `null` unless the entity already has one | set |
-| `set(SetAttribute)` | not touched | set (under the Java field name; see [naming and prefix](naming-and-prefix.md#places-that-do-not-use-the-strategy)) |
-| `update(UpdateAttribute)` | not touched | set (under the Java field name; see [naming and prefix](naming-and-prefix.md#places-that-do-not-use-the-strategy)) |
+| `set(SetAttribute)` | not touched | set (under the stored name) |
+| `update(UpdateAttribute)` | not touched | set (under the stored name) |
 | `remove(RemoveAttribute)` | not touched | not touched |
 | `update(path, field, value)` | not touched | not touched |
 | `delete(entity)` | - | - |
@@ -145,4 +145,4 @@ In a batch or a transaction, `set(entity)` writes the whole entity with no merge
 
 ## Naming strategies
 
-The attribute-based writes (`set(SetAttribute)`, `update(UpdateAttribute)` and `remove(RemoveAttribute)`) use the Java field name, not the name the naming strategy gives it, here as in the service. This matters only for fields the strategy renames. See [naming and prefix](naming-and-prefix.md#places-that-do-not-use-the-strategy).
+The attribute-based writes (`set(SetAttribute)`, `update(UpdateAttribute)` and `remove(RemoveAttribute)`) use the stored name the naming strategy gives the field, here as in the service. See [naming and prefix](naming-and-prefix.md#places-that-do-not-use-the-strategy).

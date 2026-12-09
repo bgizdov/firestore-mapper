@@ -121,7 +121,7 @@ class PersistenceServiceImpl implements PersistenceService {
     @Override
     public <T> WriteResult set(final T entity, final Attribute<T, ?> attribute) {
         final DocumentReference documentReference = getDocumentReference(entity);
-        final List<String> fields = Lists.newArrayList(attribute.getName());
+        final List<String> fields = Lists.newArrayList(attributeValueHelper.storedName(attribute.getName()));
 
         final BeanMapper<T> beanMapper = ClassMapper.getBeanMapper(getClass(entity));
         Date date = new Date();
@@ -151,8 +151,9 @@ class PersistenceServiceImpl implements PersistenceService {
 
             final Optional<String> updateTimeField = entityHelper.getUpdateTimeFieldName(declaringClass);
             updateTimeField.ifPresent(name -> {
-                updateMap.put(name, FieldValue.serverTimestamp());
-                fieldPaths.add(FieldPath.of(name));
+                final String storedName = attributeValueHelper.storedName(name);
+                updateMap.put(storedName, FieldValue.serverTimestamp());
+                fieldPaths.add(FieldPath.of(storedName));
             });
 
             final String documentPath = entityHelper.getDocumentPath(keyAttributes);
@@ -187,7 +188,7 @@ class PersistenceServiceImpl implements PersistenceService {
             final Map<String, Object> valueMap = attributeValueHelper.convertToObjectMap(UpdateAttribute.Helper.getAttributeValues(updateAttribute));
             attributeValueHelper.addValuePaths(valueMap, UpdateAttribute.Helper.getValuePaths(updateAttribute));
             final Optional<String> updateTimeField = entityHelper.getUpdateTimeFieldName(UpdateAttribute.Helper.getDeclaringClass(updateAttribute));
-            updateTimeField.ifPresent(name -> valueMap.put(name, FieldValue.serverTimestamp()));
+            updateTimeField.ifPresent(name -> valueMap.put(attributeValueHelper.storedName(name), FieldValue.serverTimestamp()));
 
             final String documentPath = entityHelper.getDocumentPath(UpdateAttribute.Helper.getKeys(updateAttribute));
             final DocumentReference documentReference = firestore.document(documentPath);

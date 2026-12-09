@@ -217,7 +217,7 @@ abstract class QueryImpl<T> implements Query<T> {
     @SafeVarargs
     @Override
     public final Query<T> select(final Attribute<T, ?>... attributes) {
-        final String[] fields = Arrays.stream(attributes).map(Attribute::getName).toArray(String[]::new);
+        final String[] fields = Arrays.stream(attributes).map(this::getNameWithStrategy).toArray(String[]::new);
         queries.add(query -> query.select(fields));
         return this;
     }

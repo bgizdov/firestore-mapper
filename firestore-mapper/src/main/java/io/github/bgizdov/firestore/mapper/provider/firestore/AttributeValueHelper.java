@@ -75,14 +75,18 @@ public class AttributeValueHelper {
         return map;
     }
 
+    public String storedName(final String javaName) {
+        return entityHelper.getPropertyNamingStrategy().translate(javaName);
+    }
+
     private <T> FieldPath toFieldPath(final AttributeValue<T, ?> attributeValue) {
         if (attributeValue instanceof MapAttributeValue) {
             final MapAttributeValue mapAttributeValue = (MapAttributeValue) attributeValue;
             if (mapAttributeValue.isKeyUpdate()) {
-                return FieldPath.of(mapAttributeValue.getAttribute().getName(), mapAttributeValue.getKey().toString());
+                return FieldPath.of(storedName(mapAttributeValue.getAttribute().getName()), mapAttributeValue.getKey().toString());
             }
         }
-        return FieldPath.of(attributeValue.getAttribute().getName());
+        return FieldPath.of(storedName(attributeValue.getAttribute().getName()));
     }
 
     private <T> Class<T> getDeclaringClass(final List<AttributeValue<T, ?>> attributeValues) {
@@ -106,22 +110,23 @@ public class AttributeValueHelper {
 
         for (AttributeValue<T, ?> attributeValue : attributeValues) {
             final String propertyName = attributeValue.getAttribute().getName();
+            final String storedName = storedName(propertyName);
             if (MapAttributeValue.class.isAssignableFrom(attributeValue.getClass())
                     && ((MapAttributeValue) attributeValue).isKeyUpdate()) {
                 final MapAttributeValue mapAttributeValue = (MapAttributeValue) attributeValue;
                 if (!(mapAttributeValue.getKey() instanceof String)) {
                     throw new IllegalArgumentException("Object keys are not supported in firebase/firestore");
                 }
-                final Map<String, Object> mapField = (Map<String, Object>) result.getOrDefault(propertyName, new HashMap<>());
+                final Map<String, Object> mapField = (Map<String, Object>) result.getOrDefault(storedName, new HashMap<>());
                 mapField.put((String) mapAttributeValue.getKey(), ClassMapper.serialize(mapAttributeValue.getMapValue().getValue()));
-                result.put(propertyName, mapField);
+                result.put(storedName, mapField);
             } else {
-                result.put(propertyName, ClassMapper.serialize(attributeValue.getAttributeValue().getValue()));
+                result.put(storedName, ClassMapper.serialize(attributeValue.getAttributeValue().getValue()));
             }
 
             if (beanMapper.getTemporals().containsKey(propertyName)) {
-                final Object parsedValue = beanMapper.parseTemporalValues(propertyName, result.get(propertyName));
-                result.put(propertyName, parsedValue);
+                final Object parsedValue = beanMapper.parseTemporalValues(propertyName, result.get(storedName));
+                result.put(storedName, parsedValue);
             }
 
         }

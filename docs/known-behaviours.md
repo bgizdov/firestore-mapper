@@ -5,7 +5,6 @@ These are behaviours of 2.0.0 that can surprise you. Most are pinned by a test, 
 ## Reading and paths
 
 - **A prefixed child cannot be read through `subCollection`.** With a collection prefix, `@Parent(X.class)` entities are written to `person/p1/fu_employee/e1`, but `subCollection` reads `fu_person/p1/fu_employee` and finds nothing. `QueryBuilder.withKeys(...)` with `findById` builds the written path, and `collectionGroup` uses the prefixed name, so both find it. Still, do not use a prefix with sub-collection entities. See [naming and prefix](naming-and-prefix.md#collection-prefix).
-- **`select(Attribute)` ignores the naming strategy.** It sends the Java field name. Pass the stored name to `select(String...)` instead. See [querying](querying.md#selecting-fields).
 
 ## Writing
 
@@ -17,7 +16,6 @@ These are behaviours of 2.0.0 that can surprise you. Most are pinned by a test, 
 - **`create` with a generated id stores the id field as `null`.** The id is only in the document path and on the returned entity. See [writing](writing.md#create).
 - **`update(UpdateAttribute)` with a map entry or a `ValuePath` replaces the whole top-level field.** To change one key and keep the rest, use `set(SetAttribute)`. See [writing](writing.md#updateupdateattribute).
 - **`updateFields(path, ...)` takes a literal document path.** The collection prefix is not applied, so include it yourself. See [writing](writing.md#updatefields).
-- **Attribute-based writes ignore the naming strategy.** `set(SetAttribute)`, `update(UpdateAttribute)` and `remove(RemoveAttribute)` use the Java field name, in the service, in batches and in transactions, and so does the service-only `set(entity, attribute)`. Only fields whose name the strategy changes are affected. Under `SNAKE_CASE`, `set(person, Person_.lastModified)` fails; `set(SetAttribute)` and `update(UpdateAttribute)` add a stray `displayName` key next to `display_name`, including for the update time, which gets a second key next to `last_modified`; `remove` deletes nothing. Use `updateFields(path, Map)`, which translates the top-level keys, or `set(entity)`. See [naming and prefix](naming-and-prefix.md#places-that-do-not-use-the-strategy) and [writing](writing.md#setsetattribute).
 
 ## Setup and declarations
 
