@@ -39,7 +39,7 @@ Some places use the text you pass, and never the strategy:
 - `updateFields(path, field, value)` does not translate the field.
 - A `ValuePath` is written as given, so pass the stored names.
 
-Everything that takes an `Attribute` uses the stored name: `set(SetAttribute)`, `update(UpdateAttribute)` and `remove(RemoveAttribute)`, in the service, in batches and in transactions, `set(entity, attribute)`, `select(Attribute...)`, `where*` and `orderBy*`. This holds for the field name, for the field of a map attribute (the map key is kept as you give it) and for the update-time field that `set(SetAttribute)` and `update(UpdateAttribute)` write. See [querying](querying.md), [writing](writing.md), [transactions and batches](transactions-and-batches.md) and [known behaviours](known-behaviours.md).
+Everything that takes an `Attribute` uses the stored name: `set(SetAttribute)`, `update(UpdateAttribute)` and `remove(RemoveAttribute)`, in the service, in batches and in transactions, `set(entity, attribute)`, `select(Attribute...)`, `where*` and `orderBy*`. This holds for the field name, for the field of a map attribute (the map key is kept as you give it) and for the update-time field that `set(SetAttribute)` and `update(UpdateAttribute)` write. Documents written by 2.0.0 attribute-based writes under a naming strategy may hold stray keys under the Java name, such as `displayName` or `lastModified`; 2.1.0 no longer writes or reads them, and you can remove them with `updateFields` and `FieldValue.delete()`. See [querying](querying.md), [writing](writing.md), [transactions and batches](transactions-and-batches.md) and [known behaviours](known-behaviours.md).
 
 ## Collection prefix
 
