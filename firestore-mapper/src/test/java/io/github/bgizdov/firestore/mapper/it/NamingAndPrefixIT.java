@@ -154,9 +154,10 @@ class NamingAndPrefixIT extends EmulatorTestSupport {
         final List<PrefixedEmployee> all = service.find(collection(PrefixedPerson.class).withId("p1")
             .subCollection(PrefixedEmployee.class));
 
-        // the read path does not find what the write path stored: the entity cannot be read back
-        assertThat(byId).isEmpty();
-        assertThat(all).isEmpty();
+        // reads now use the same path the write stored the entity under
+        assertThat(byId).isPresent();
+        assertThat(byId.get().getSalary()).isEqualTo(10);
+        assertThat(all).hasSize(1);
     }
 
     @Test

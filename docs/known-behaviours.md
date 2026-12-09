@@ -4,7 +4,7 @@ These are behaviours of 2.0.0 that can surprise you. Most are pinned by a test, 
 
 ## Reading and paths
 
-- **A prefixed child cannot be read through `subCollection`.** With a collection prefix, `@Parent(X.class)` entities are written to `person/p1/fu_employee/e1`, but `subCollection` reads `fu_person/p1/fu_employee` and finds nothing. `QueryBuilder.withKeys(...)` with `findById` builds the written path, and `collectionGroup` uses the prefixed name, so both find it. Still, do not use a prefix with sub-collection entities. See [naming and prefix](naming-and-prefix.md#collection-prefix).
+- **A prefixed child is stored under its parent's unprefixed path.** With a collection prefix, `@Parent(X.class)` entities are written to `person/p1/fu_employee/e1`: only the child's own collection gets the prefix. `subCollection` reads that same path, as do `QueryBuilder.withKeys(...)` and `collectionGroup`. This path may change in 3.0. See [naming and prefix](naming-and-prefix.md#collection-prefix).
 
 ## Writing
 
