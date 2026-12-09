@@ -17,6 +17,8 @@
     <properties>
         <maven.deploy.skip>true</maven.deploy.skip>
         <skipPublishing>true</skipPublishing>
+        <!-- the security profile (FindSecBugs) covers the library only, not the examples -->
+        <spotbugs.skip>true</spotbugs.skip>
     </properties>
 
     <dependencies>

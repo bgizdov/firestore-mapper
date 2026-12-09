@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Every suppression below must carry a written reason. -->
+<FindBugsFilter>
+    <!--
+      IMPROPER_UNICODE: toLowerCase(Locale.US) is used only to detect Java property names that differ
+      by case alone (so they would collide on a case-insensitive mapping). The result is never used for
+      a security decision, authentication, or access check, and the locale is already pinned. The
+      detector flags the case-insensitive comparison itself, so a different locale would not clear it.
+      Scoped to the two classes that do this comparison.
+    -->
+    <Match>
+        <Bug pattern="IMPROPER_UNICODE"/>
+        <!-- also matches their nested classes (NamingStrategyClassMapper$BeanMapper) -->
+        <Class name="~io\.github\.bgizdov\.firestore\.mapper\.util\.(BeanMapper|NamingStrategyClassMapper)(\$.*)?"/>
+    </Match>
+</FindBugsFilter>

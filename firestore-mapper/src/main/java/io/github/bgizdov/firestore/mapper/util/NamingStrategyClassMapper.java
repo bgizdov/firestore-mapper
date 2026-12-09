@@ -930,7 +930,7 @@ public class NamingStrategyClassMapper {
                     if (throwOnUnknownProperties) {
                         throw new RuntimeException(message);
                     } else if (warnOnUnknownProperties) {
-                        LOGGER.warning(message);
+                        LOGGER.warning(message.replace("\r", "\\r").replace("\n", "\\n"));
                     }
                 }
             }
