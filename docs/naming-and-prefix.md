@@ -64,6 +64,6 @@ The strategy and the prefix are not kept per service. They are kept in one share
 
 - The factory methods without a strategy or prefix leave the earlier values in place.
 - Set both once, at start-up, before the first read or write.
-- The strategy is captured when the mapping of a class is built, on first use. The mapping is then cached, so a later change of strategy does not reach classes that were already used.
+- The strategy is captured when the mapping of a class is built, on first use. The mapping is then cached, so a later change of strategy does not reach classes that were already used. Writes that take an `Attribute` use the names of that cached mapping too, so they always match what `set(entity)` writes for the class.
 - The prefix is read on every call, so a changed prefix applies at once.
 - A JVM cannot use two strategies, or two prefixes, at the same time.

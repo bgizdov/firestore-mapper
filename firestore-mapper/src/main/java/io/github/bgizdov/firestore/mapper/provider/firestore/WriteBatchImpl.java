@@ -75,7 +75,7 @@ public class WriteBatchImpl implements WriteBatch {
 
         final Optional<String> updateTimeField = entityHelper.getUpdateTimeFieldName(declaringClass);
         updateTimeField.ifPresent(name -> {
-            final String storedName = attributeValueHelper.storedName(name);
+            final String storedName = attributeValueHelper.storedName(declaringClass, name);
             valueMap.put(storedName, new Date());
             fieldPaths.add(FieldPath.of(storedName));
         });
@@ -103,9 +103,10 @@ public class WriteBatchImpl implements WriteBatch {
         final List<AttributeValue<T, ?>> attributeValues = UpdateAttribute.Helper.getAttributeValues(updateAttribute);
         final Map<String, Object> valueMap = attributeValueHelper.convertToObjectMap(attributeValues);
         attributeValueHelper.addValuePaths(valueMap, UpdateAttribute.Helper.getValuePaths(updateAttribute));
-        final Optional<String> updateTimeField = entityHelper.getUpdateTimeFieldName(UpdateAttribute.Helper.getDeclaringClass(updateAttribute));
+        final Class<T> declaringClass = UpdateAttribute.Helper.getDeclaringClass(updateAttribute);
+        final Optional<String> updateTimeField = entityHelper.getUpdateTimeFieldName(declaringClass);
         updateTimeField.ifPresent(name -> {
-            valueMap.put(attributeValueHelper.storedName(name), new Date());
+            valueMap.put(attributeValueHelper.storedName(declaringClass, name), new Date());
         });
 
         final String documentPath = entityHelper.getDocumentPath(UpdateAttribute.Helper.getKeys(updateAttribute));

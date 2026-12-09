@@ -263,6 +263,30 @@ class NamingAndPrefixIT extends EmulatorTestSupport {
         assertThat(raw).doesNotContainKey("displayName").doesNotContainKey("updatedAt");
     }
 
+    /**
+     * The mapping of SnakeAudit is cached with SNAKE_CASE. A later factory call with another
+     * strategy does not rebuild it, so attribute-based writes must keep its names.
+     */
+    @Test
+    void snakeCaseAttributeWritesKeepTheMappingAfterTheStrategyChanges() {
+        service.create(audit("a1", "x"));
+        final PersistenceService none = PersistenceServiceFactory.create(firestore, "", PropertyNamingStrategies.NONE, PKG);
+        final SnakeAudit changed = audit("a1", "y");
+        changed.setCreatedAt(java.time.LocalDateTime.now());
+
+        none.set(changed, SnakeAudit_.displayName);
+        assertThat(rawDocument("audit/a1").get("display_name")).isEqualTo("y");
+
+        none.set(SetAttribute.<SnakeAudit, String, String>withKeys(SnakeAudit_.id, "a1")
+            .set(SnakeAudit_.displayName, "z"));
+        none.writeInBatch(batch -> batch.update(UpdateAttribute.<SnakeAudit, String, String>withKeys(SnakeAudit_.id, "a1")
+            .update(SnakeAudit_.amount, java.math.BigDecimal.ONE)));
+
+        final Map<String, Object> raw = assertStored("audit/a1",
+            expected("id", "a1", "display_name", "z", "amount", 1.0), "created_at", "updated_at");
+        assertThat(raw).doesNotContainKey("displayName").doesNotContainKey("updatedAt");
+    }
+
     @Test
     void snakeCaseBatchAndTransactionSetAttribute() {
         service.create(audit("a1", "x"));

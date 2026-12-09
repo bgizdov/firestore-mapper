@@ -9,6 +9,7 @@ import io.github.bgizdov.firestore.mapper.entity.Temporal;
 import io.github.bgizdov.firestore.mapper.entity.TemporalType;
 import io.github.bgizdov.firestore.mapper.entity.Transient;
 import io.github.bgizdov.firestore.mapper.entity.UpdateTime;
+import io.github.bgizdov.firestore.mapper.provider.firestore.EntityHelper;
 import lombok.Data;
 import org.junit.jupiter.api.Test;
 
@@ -219,5 +220,19 @@ class BeanMapperTest {
         assertThatThrownBy(() -> new BeanMapper<>(BareIdReference.class))
                 .isInstanceOf(EntityDeclarationException.class)
                 .hasMessage("Parent is missing either value/collection for field: a");
+    }
+
+    @Test
+    void storedNameUsesTheStrategyTheMapperWasBuiltWith() {
+        final BeanMapper<Annotated> snake;
+        try {
+            EntityHelper.INSTANCE.setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE);
+            snake = new BeanMapper<>(Annotated.class);
+        } finally {
+            EntityHelper.INSTANCE.setPropertyNamingStrategy(null);
+        }
+
+        assertThat(snake.storedName("localMoment")).isEqualTo("local_moment");
+        assertThat(new BeanMapper<>(Annotated.class).storedName("localMoment")).isEqualTo("localMoment");
     }
 }

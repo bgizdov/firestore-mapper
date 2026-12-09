@@ -75,18 +75,23 @@ public class AttributeValueHelper {
         return map;
     }
 
-    public String storedName(final String javaName) {
-        return entityHelper.getPropertyNamingStrategy().translate(javaName);
+    /**
+     * The stored name of a field, translated with the strategy the class's cached mapping was built
+     * with, so attribute-based writes always use the names {@code set(entity)} writes.
+     */
+    public String storedName(final Class<?> declaringClass, final String javaName) {
+        return ClassMapper.getBeanMapper(declaringClass).storedName(javaName);
     }
 
     private <T> FieldPath toFieldPath(final AttributeValue<T, ?> attributeValue) {
         if (attributeValue instanceof MapAttributeValue) {
             final MapAttributeValue mapAttributeValue = (MapAttributeValue) attributeValue;
             if (mapAttributeValue.isKeyUpdate()) {
-                return FieldPath.of(storedName(mapAttributeValue.getAttribute().getName()), mapAttributeValue.getKey().toString());
+                return FieldPath.of(storedName(mapAttributeValue.getAttribute().getDeclaringType(),
+                        mapAttributeValue.getAttribute().getName()), mapAttributeValue.getKey().toString());
             }
         }
-        return FieldPath.of(storedName(attributeValue.getAttribute().getName()));
+        return FieldPath.of(storedName(attributeValue.getAttribute().getDeclaringType(), attributeValue.getAttribute().getName()));
     }
 
     private <T> Class<T> getDeclaringClass(final List<AttributeValue<T, ?>> attributeValues) {
@@ -110,7 +115,7 @@ public class AttributeValueHelper {
 
         for (AttributeValue<T, ?> attributeValue : attributeValues) {
             final String propertyName = attributeValue.getAttribute().getName();
-            final String storedName = storedName(propertyName);
+            final String storedName = beanMapper.storedName(propertyName);
             if (MapAttributeValue.class.isAssignableFrom(attributeValue.getClass())
                     && ((MapAttributeValue) attributeValue).isKeyUpdate()) {
                 final MapAttributeValue mapAttributeValue = (MapAttributeValue) attributeValue;
