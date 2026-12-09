@@ -1,6 +1,6 @@
 # Known behaviours
 
-These are behaviours of 2.0.0 that can surprise you. Most are pinned by a test, so they will not change unnoticed. Where a workaround exists, it is given. Each item links to the page that covers it in detail.
+These are behaviours of 2.1.0 that can surprise you. Most are pinned by a test, so they will not change unnoticed. Where a workaround exists, it is given. Each item links to the page that covers it in detail.
 
 ## Reading and paths
 
