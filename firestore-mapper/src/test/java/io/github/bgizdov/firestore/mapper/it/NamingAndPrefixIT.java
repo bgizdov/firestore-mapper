@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.google.cloud.Timestamp;
 import com.google.cloud.firestore.Firestore;
 import io.github.bgizdov.firestore.mapper.PersistenceService;
+import io.github.bgizdov.firestore.mapper.it.entity.LiteralParentEmployee;
 import io.github.bgizdov.firestore.mapper.it.entity.PrefixedEmployee;
 import io.github.bgizdov.firestore.mapper.it.entity.PrefixedPerson;
 import io.github.bgizdov.firestore.mapper.it.entity.PrefixedPerson_;
@@ -157,6 +158,29 @@ class NamingAndPrefixIT extends EmulatorTestSupport {
         // reads now use the same path the write stored the entity under
         assertThat(byId).isPresent();
         assertThat(byId.get().getSalary()).isEqualTo(10);
+        assertThat(all).hasSize(1);
+    }
+
+    @Test
+    void collectionPrefixOnLiteralParentSubCollection() {
+        final LiteralParentEmployee e = new LiteralParentEmployee();
+        e.setStaffId("s1");
+        e.setPersonId("p1");
+        e.setSalary(20);
+        service.create(e);
+
+        // a literal parent collection is written as given, so the parent segment keeps "fu_person"
+        assertStored("fu_person/p1/fu_staff/s1", expected("staff_id", "s1", "person_id", "p1", "salary", 20L));
+        assertThat(rawDocument("person/p1/fu_staff/s1")).isNull();
+
+        final Optional<LiteralParentEmployee> byId = service.findById(collection(PrefixedPerson.class).withId("p1")
+            .subCollection(LiteralParentEmployee.class).withId("s1"));
+        final List<LiteralParentEmployee> all = service.find(collection(PrefixedPerson.class).withId("p1")
+            .subCollection(LiteralParentEmployee.class));
+
+        // read where 2.0.0 read it, which is where it is written
+        assertThat(byId).isPresent();
+        assertThat(byId.get().getSalary()).isEqualTo(20);
         assertThat(all).hasSize(1);
     }
 

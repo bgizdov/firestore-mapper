@@ -1,6 +1,8 @@
 package io.github.bgizdov.firestore.mapper.provider.firestore.query;
 
 import com.google.common.collect.Lists;
+import io.github.bgizdov.firestore.mapper.entity.EntityParentCache;
+import io.github.bgizdov.firestore.mapper.entity.EntityParentCache.FieldCollectionMapping;
 import io.github.bgizdov.firestore.mapper.metadata.Attribute;
 import io.github.bgizdov.firestore.mapper.metadata.AttributeValue;
 import io.github.bgizdov.firestore.mapper.provider.firestore.AttributeValueHelper;
@@ -12,8 +14,8 @@ import java.util.Objects;
 
 public final class QueryBuilder<T> extends QueryImpl<T> {
     @Getter private final String path;
-    // the same path with every class-derived collection segment unprefixed: this is how writes
-    // build the parent part of a child's path, so sub-collections are appended to it
+    // the path writes put in front of a sub-collection whose parent is named by class
+    // (@Parent(X.class)): every segment that came from a class is unprefixed
     private final String unprefixedPath;
     @Getter private Class<T> resultType;
     @Getter private boolean collectionGroup;
@@ -45,8 +47,11 @@ public final class QueryBuilder<T> extends QueryImpl<T> {
     }
 
     public <S> QueryBuilder<S> subCollection(final Class<S> type) {
-        return new QueryBuilder<>(unprefixedPath + "/" + getCollectionName(type),
-            unprefixedPath + "/" + getUnprefixedName(type), type, collectionGroup);
+        // writes drop the prefix only from a parent named by class; a literal parent collection,
+        // or no parent at all, keeps the queried path as given (as in 2.0.0)
+        final String parentPart = hasClassParent(type, resultType) ? unprefixedPath : path;
+        return new QueryBuilder<>(parentPart + "/" + getCollectionName(type),
+            parentPart + "/" + getUnprefixedName(type), type, collectionGroup);
     }
 
     public <S> QueryBuilder<S> subCollection(final String collection, final Class<S> resultClass) {
@@ -81,6 +86,12 @@ public final class QueryBuilder<T> extends QueryImpl<T> {
 
     public <S> QueryBuilder<S> resultType(final Class<S> resultClass) {
         return new QueryBuilder<>(path, unprefixedPath, resultClass, collectionGroup);
+    }
+
+    // true when type's own parent (the last segment writes put in front of it) is the class parent
+    private static boolean hasClassParent(final Class<?> type, final Class<?> parent) {
+        final List<FieldCollectionMapping> mappings = EntityParentCache.INSTANCE.getFieldCollectionMappings(type);
+        return !mappings.isEmpty() && mappings.get(mappings.size() - 1).getMappedClass() == parent;
     }
 
     private static String getCollectionName(final Class<?> type) {
