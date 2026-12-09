@@ -152,43 +152,11 @@ class NamingStrategyClassMapperTest {
         public String known;
     }
 
-    public static class Plain {
+    public static class Tolerant {
         public String known;
     }
 
-    @Test
-    void unknownPropertyWarningEscapesLineBreaks() {
-        var records = new ArrayList<LogRecord>();
-        Handler handler = new Handler() {
-            @Override
-            public void publish(LogRecord record) {
-                records.add(record);
-            }
-
-            @Override
-            public void flush() {
-            }
-
-            @Override
-            public void close() {
-            }
-        };
-        Logger logger = Logger.getLogger(NamingStrategyClassMapper.class.getName());
-        logger.addHandler(handler);
-        try {
-            NamingStrategyClassMapper.convertToCustomClass(
-                    Map.of("known", "k", "evil\r\nFORGED", "x"), Plain.class, null);
-        } finally {
-            logger.removeHandler(handler);
-        }
-
-        assertThat(records).hasSize(1);
-        String msg = records.get(0).getMessage();
-        assertThat(msg).doesNotContain("\n").doesNotContain("\r");
-        assertThat(msg).contains("evil\\r\\nFORGED");
-    }
-
-    public static class Tolerant {
+    public static class Plain {
         public String known;
     }
 
@@ -684,6 +652,38 @@ class NamingStrategyClassMapperTest {
                 "No setter/field for extra found on class " + Strict.class.getName());
         assertDeserializeFails(map("KNOWN", "k"), Strict.class,
                 "No setter/field for KNOWN found on class " + Strict.class.getName() + " (fields/setters are case sensitive!)");
+    }
+
+    @Test
+    void unknownPropertyWarningEscapesLineBreaks() {
+        var records = new ArrayList<LogRecord>();
+        Handler handler = new Handler() {
+            @Override
+            public void publish(LogRecord record) {
+                records.add(record);
+            }
+
+            @Override
+            public void flush() {
+            }
+
+            @Override
+            public void close() {
+            }
+        };
+        Logger logger = Logger.getLogger(NamingStrategyClassMapper.class.getName());
+        logger.addHandler(handler);
+        try {
+            NamingStrategyClassMapper.convertToCustomClass(
+                    Map.of("known", "k", "evil\r\nFORGED", "x"), Plain.class, null);
+        } finally {
+            logger.removeHandler(handler);
+        }
+
+        assertThat(records).hasSize(1);
+        String msg = records.get(0).getMessage();
+        assertThat(msg).doesNotContain("\n").doesNotContain("\r");
+        assertThat(msg).contains("evil\\r\\nFORGED");
     }
 
     @Test

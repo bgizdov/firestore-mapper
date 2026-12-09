@@ -81,6 +81,7 @@
         <central-publishing-maven-plugin.version>0.12.0</central-publishing-maven-plugin.version>
         <spotbugs-maven-plugin.version>4.10.5.0</spotbugs-maven-plugin.version>
         <findsecbugs.version>1.14.0</findsecbugs.version>
+        <cyclonedx-maven-plugin.version>2.9.3</cyclonedx-maven-plugin.version>
 
         <!-- filled in by the JaCoCo prepare-agent goal; empty so the build also works with -Djacoco.skip=true -->
         <argLine></argLine>
@@ -254,7 +255,7 @@
                     <plugin>
                         <groupId>org.cyclonedx</groupId>
                         <artifactId>cyclonedx-maven-plugin</artifactId>
-                        <version>2.9.3</version>
+                        <version>${cyclonedx-maven-plugin.version}</version>
                         <configuration>
                             <includeProvidedScope>true</includeProvidedScope>
                             <outputFormat>json</outputFormat>
