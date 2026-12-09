@@ -8,7 +8,10 @@ import io.github.bgizdov.firestore.mapper.entity.Id;
 import io.github.bgizdov.firestore.mapper.entity.IdReference;
 import io.github.bgizdov.firestore.mapper.entity.Parent;
 import io.github.bgizdov.firestore.mapper.entity.UpdateTime;
+import io.github.bgizdov.firestore.mapper.entity.TestChildClass_;
 import io.github.bgizdov.firestore.mapper.exception.PersistenceException;
+import io.github.bgizdov.firestore.mapper.metadata.MetadataProcessor;
+import io.github.bgizdov.firestore.mapper.metadata.SetAttribute;
 import lombok.Data;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.junit.jupiter.api.Assertions;
@@ -192,6 +195,26 @@ class EntityHelperImplTest {
         Assertions.assertEquals("obj", mappedCollection);
     }
 
+
+    @Test
+    void missingParentIdOnTheEntityNamesTheField() {
+        final EntityParent object = new EntityParent();
+        object.setId("1");
+
+        assertThatThrownBy(() -> EntityHelper.INSTANCE.getDocumentPath(object))
+                .isExactlyInstanceOf(NullPointerException.class)
+                .hasMessage("parent id cannot be null: parentId");
+    }
+
+    @Test
+    void missingParentIdInTheKeysNamesTheField() {
+        MetadataProcessor.init("io.github.bgizdov.firestore.mapper.entity");
+        final var keys = SetAttribute.Helper.getKeys(SetAttribute.withKeys(TestChildClass_.id, "c1"));
+
+        assertThatThrownBy(() -> EntityHelper.INSTANCE.getDocumentPath(keys))
+                .isExactlyInstanceOf(NullPointerException.class)
+                .hasMessage("parent id cannot be null: testId");
+    }
 
     @Data
     @Entity("obj")

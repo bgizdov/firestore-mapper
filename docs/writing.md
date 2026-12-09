@@ -14,7 +14,7 @@
 | `remove(RemoveAttribute)` | deletes the listed fields | `WriteResult` | not written | not written |
 | `delete(entities...)` | deletes documents | `List<WriteResult>` | - | - |
 
-Errors reported by Firestore are wrapped in a `PersistenceException`. An entity with a missing id or parent id fails earlier, with a different exception. A missing parent id fails with a `NullPointerException` before anything is sent. `set(SetAttribute)`, `update(UpdateAttribute)` and `remove` wrap it in a `PersistenceException`, and so does `writeInBatch`. A missing id on `set` or `delete` leaves the Firestore SDK to report the error.
+Errors reported by Firestore are wrapped in a `PersistenceException`. An entity with a missing id or parent id fails earlier, with a different exception. A missing parent id fails with a `NullPointerException` before anything is sent, whose message names the field ("parent id cannot be null: parentId"). `set(SetAttribute)`, `update(UpdateAttribute)` and `remove` wrap it in a `PersistenceException`, and so does `writeInBatch`. A missing id on `set` or `delete` leaves the Firestore SDK to report the error.
 
 **Naming strategies.** The attribute-based methods (`set(entity, attribute)`, `set(SetAttribute)`, `update(UpdateAttribute)` and `remove`) write under the Java field name, not the name the naming strategy gives it. This also applies to the update time that `set(SetAttribute)` and `update(UpdateAttribute)` write, and to batches and transactions. It matters only for a field whose name the strategy changes, such as `lastModified` under `SNAKE_CASE`. For such a field use `updateFields(path, Map)` or `set(entity)`. See [naming and prefix](naming-and-prefix.md#places-that-do-not-use-the-strategy).
 

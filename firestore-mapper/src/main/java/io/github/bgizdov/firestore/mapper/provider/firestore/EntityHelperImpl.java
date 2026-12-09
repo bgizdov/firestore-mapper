@@ -151,9 +151,6 @@ public class EntityHelperImpl implements EntityHelper {
         for (FieldCollectionMapping mappedClassField : mappedClassFields) {
 
             final String parentId = getValueInString(entity, mappedClassField);
-            if (parentId == null) {
-                throw new EntityDeclarationException("parent id cannot be null: " + mappedClassField.getField());
-            }
 
             stringBuilder.append(getParentCollection(mappedClassField))
                     .append("/")
@@ -258,10 +255,10 @@ public class EntityHelperImpl implements EntityHelper {
 
         for (FieldCollectionMapping mappedClassField : mappedClassFields) {
 
-            final String parentId = valueMap.get(mappedClassField.getField()).getAttributeValue().getValue().toString();
-            if (parentId == null) {
-                throw new EntityDeclarationException("parent id cannot be null: " + mappedClassField.getField());
-            }
+            final AttributeValue<T, ?> keyValue = Objects.requireNonNull(valueMap.get(mappedClassField.getField()),
+                    "parent id cannot be null: " + mappedClassField.getField());
+            final String parentId = Objects.requireNonNull(keyValue.getAttributeValue().getValue(),
+                    "parent id cannot be null: " + mappedClassField.getField()).toString();
 
             stringBuilder.append(getParentCollection(mappedClassField))
                     .append("/")
@@ -280,7 +277,8 @@ public class EntityHelperImpl implements EntityHelper {
     @SuppressWarnings("unchecked")
     private <T> String getValueInString(final T entity, final FieldCollectionMapping declaredField) {
         final BeanMapper<T> beanMapper = ClassMapper.getBeanMapper((Class<T>) entity.getClass());
-        return beanMapper.getValue(entity, declaredField.getField()).toString();
+        return Objects.requireNonNull(beanMapper.getValue(entity, declaredField.getField()),
+                "parent id cannot be null: " + declaredField.getField()).toString();
     }
 
     public PropertyNamingStrategy getPropertyNamingStrategy() {
