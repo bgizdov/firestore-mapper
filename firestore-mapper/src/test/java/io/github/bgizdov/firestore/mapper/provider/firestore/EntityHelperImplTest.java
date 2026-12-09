@@ -153,6 +153,18 @@ class EntityHelperImplTest {
         Assertions.assertDoesNotThrow(() ->EntityHelper.INSTANCE.validateIdsNotNull(entityObject));
     }
 
+    // Pins current 1.6.x behaviour that differs from the original documentation (bare @Parent + @IdReference).
+    @Test
+    void bareParentWithIdReferenceIsRejected() {
+        final BareParentWithIdReference object = new BareParentWithIdReference();
+        object.setId("1");
+        object.setParentId("2");
+
+        assertThatThrownBy(() -> EntityHelper.INSTANCE.getDocumentPath(object))
+                .isExactlyInstanceOf(EntityDeclarationException.class)
+                .hasMessageContaining("Parent is missing either value/collection");
+    }
+
     @Test
     void parentAndIdReferenceWithSameClassOnOneFieldCountsOnce() {
         final ParentAndIdReferenceSameClass object = new ParentAndIdReferenceSameClass();
