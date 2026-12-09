@@ -125,9 +125,11 @@ public final class EntityParentCache {
     private List<MappedClassField> getAllParentFields(final Class<?> aClass) {
         final BeanMapper<?> beanMapper = ClassMapper.getBeanMapper(aClass);
 
+        // A field carrying both annotations counts once, as @Parent.
         final List<MappedClassField> classFields = beanMapper.getIdReferences()
                 .entrySet()
                 .stream()
+                .filter(entry -> !beanMapper.getParent().containsKey(entry.getKey()))
                 .map(entry -> new MappedClassField(entry.getKey(), entry.getValue().value(), entry.getValue().collection(), entry.getValue().collectionParent()))
                 .collect(Collectors.toList());
 

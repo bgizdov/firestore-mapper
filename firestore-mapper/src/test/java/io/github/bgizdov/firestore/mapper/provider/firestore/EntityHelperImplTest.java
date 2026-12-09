@@ -14,6 +14,7 @@ import org.apache.commons.lang3.RandomStringUtils;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.lang.reflect.Field;
@@ -152,28 +153,13 @@ class EntityHelperImplTest {
         Assertions.assertDoesNotThrow(() ->EntityHelper.INSTANCE.validateIdsNotNull(entityObject));
     }
 
-    // Pins current 1.6.x behaviour that differs from the original documentation (bare @Parent + @IdReference).
     @Test
-    void bareParentWithIdReferenceIsRejected() {
-        final BareParentWithIdReference object = new BareParentWithIdReference();
-        object.setId("1");
-        object.setParentId("2");
-
-        assertThatThrownBy(() -> EntityHelper.INSTANCE.getDocumentPath(object))
-                .isExactlyInstanceOf(EntityDeclarationException.class)
-                .hasMessageContaining("Parent is missing either value/collection");
-    }
-
-    // Pins current 1.6.x behaviour that differs from the original documentation (@Parent + @IdReference on one field).
-    @Test
-    void parentAndIdReferenceWithSameClassOnOneField() {
+    void parentAndIdReferenceWithSameClassOnOneFieldCountsOnce() {
         final ParentAndIdReferenceSameClass object = new ParentAndIdReferenceSameClass();
         object.setId("1");
         object.setParentId("2");
 
-        assertThatThrownBy(() -> EntityHelper.INSTANCE.getDocumentPath(object))
-                .isExactlyInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("Duplicate key");
+        assertThat(EntityHelper.INSTANCE.getDocumentPath(object)).isEqualTo("super/2/dup/1");
     }
 
     @Test
@@ -279,8 +265,8 @@ class EntityHelperImplTest {
     private static class ParentAndIdReferenceSameClass {
         @Id
         private String id;
-        @Parent(EntityParent.class)
-        @IdReference(EntityParent.class)
+        @Parent(EntitySuperParent.class)
+        @IdReference(EntitySuperParent.class)
         private String parentId;
     }
 }

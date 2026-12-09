@@ -5,7 +5,6 @@ These are behaviours of 2.0.0 that can surprise you. Most are pinned by a test, 
 ## Reading and paths
 
 - **A prefixed child cannot be read through `subCollection`.** With a collection prefix, `@Parent(X.class)` entities are written to `person/p1/fu_employee/e1`, but `subCollection` reads `fu_person/p1/fu_employee` and finds nothing. `QueryBuilder.withKeys(...)` with `findById` builds the written path, and `collectionGroup` uses the prefixed name, so both find it. Still, do not use a prefix with sub-collection entities. See [naming and prefix](naming-and-prefix.md#collection-prefix).
-- **`@Parent(X.class)` plus `@IdReference(X.class)` on one field fails.** Building the path throws an `IllegalStateException` ("Duplicate key"). Use `@Parent(X.class)` alone on that field. See [sub-collections](sub-collections.md#declarations-that-do-not-work).
 - **`select(Attribute)` ignores the naming strategy.** It sends the Java field name. Pass the stored name to `select(String...)` instead. See [querying](querying.md#selecting-fields).
 - **`List<? extends Number>` fields cannot be read.** Declare the element type, such as `List<Long>`. See [types](types-and-polymorphism.md#supported-field-types).
 - **`Long.MAX_VALUE` passes the long-to-double check.** Read into a `double` field, it is accepted and becomes `9.223372036854775807E18`. See [types](types-and-polymorphism.md#supported-field-types).
