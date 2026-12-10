@@ -169,6 +169,40 @@ class AttributeValueHelperTest {
     }
 
     @Test
+    void shouldConvertLocalDateTemporalValue() {
+        final List<AttributeValue<TemporalClass, ?>> values =
+            AttributeValue.with(TemporalClass_.localDay, LocalDate.of(2020, 3, 15)).build();
+
+        final Map<String, Object> map = attributeValueHelper.convertToObjectMap(values);
+
+        assertThat(map).containsOnlyKeys("localDay");
+        assertThat(map.get("localDay"))
+            .isEqualTo(Date.from(LocalDate.of(2020, 3, 15).atStartOfDay().toInstant(java.time.ZoneOffset.UTC)));
+    }
+
+    @Test
+    void shouldConvertLocalDateTimeTemporalValue() {
+        final java.time.LocalDateTime moment = java.time.LocalDateTime.of(2020, 3, 15, 13, 45, 59);
+        final List<AttributeValue<TemporalClass, ?>> values =
+            AttributeValue.with(TemporalClass_.localMoment, moment).build();
+
+        final Map<String, Object> map = attributeValueHelper.convertToObjectMap(values);
+
+        assertThat(map).containsOnlyKeys("localMoment");
+        assertThat(map.get("localMoment")).isEqualTo(Date.from(moment.toInstant(java.time.ZoneOffset.UTC)));
+    }
+
+    @Test
+    void shouldKeepNullLocalDateTemporalValue() {
+        final List<AttributeValue<TemporalClass, ?>> values =
+            AttributeValue.with(TemporalClass_.localDay, (LocalDate) null).build();
+
+        final Map<String, Object> map = attributeValueHelper.convertToObjectMap(values);
+
+        assertThat(map).containsEntry("localDay", null);
+    }
+
+    @Test
     void shouldTranslateStoredNameWithTheMappingStrategy() {
         assertThat(attributeValueHelper.storedName(SnakeCaseClass.class, "lastModified")).isEqualTo("last_modified");
     }

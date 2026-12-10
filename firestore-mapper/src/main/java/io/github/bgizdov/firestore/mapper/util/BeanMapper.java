@@ -299,7 +299,7 @@ public class BeanMapper<T> {
     }
 
     public Object parseTemporalValues(final String property, Object propertyValue) {
-        if (temporals.containsKey(property)) {
+        if (propertyValue != null && temporals.containsKey(property)) {
             final Temporal temporal = temporals.get(property);
             if (temporal.value() == TemporalType.DATE) {
                 propertyValue = DateUtil.getDateWithoutTime((Date) propertyValue);

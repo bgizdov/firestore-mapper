@@ -156,6 +156,19 @@ class BeanMapperTest {
     }
 
     @Test
+    void serializesNullTemporalsAsNull() {
+        final Annotated bean = new Annotated();
+        bean.setId("i-1");
+
+        final Map<String, Object> serialized = ClassMapper.getBeanMapper(Annotated.class).serialize(bean);
+
+        assertThat(serialized)
+            .containsEntry("day", null)
+            .containsEntry("localDay", null)
+            .containsEntry("localMoment", null);
+    }
+
+    @Test
     void refusesToSerializeAnObjectOfAnUnrelatedClass() {
         @SuppressWarnings({"unchecked", "rawtypes"})
         final BeanMapper<Object> mapper = (BeanMapper) ClassMapper.getBeanMapper(Plain.class);

@@ -126,14 +126,10 @@ public class AttributeValueHelper {
                 mapField.put((String) mapAttributeValue.getKey(), ClassMapper.serialize(mapAttributeValue.getMapValue().getValue()));
                 result.put(storedName, mapField);
             } else {
-                result.put(storedName, ClassMapper.serialize(attributeValue.getAttributeValue().getValue()));
+                // convert the temporal first, then serialize: the same order BeanMapper.serialize uses
+                final Object value = beanMapper.parseTemporalValues(propertyName, attributeValue.getAttributeValue().getValue());
+                result.put(storedName, ClassMapper.serialize(value));
             }
-
-            if (beanMapper.getTemporals().containsKey(propertyName)) {
-                final Object parsedValue = beanMapper.parseTemporalValues(propertyName, result.get(storedName));
-                result.put(storedName, parsedValue);
-            }
-
         }
 
         return result;
