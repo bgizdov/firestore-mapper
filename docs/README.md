@@ -8,7 +8,7 @@
 - [sub-collections.md](sub-collections.md): `@Parent`, `@IdReference` and collection-group queries.
 - [naming-and-prefix.md](naming-and-prefix.md): property naming strategies and the collection name prefix.
 - [types-and-polymorphism.md](types-and-polymorphism.md): `LocalDate`, `LocalDateTime`, `BigDecimal`, `@JsonSubTypes` and `@TypeResolver`.
-- [known-behaviours.md](known-behaviours.md): behaviours of 2.1.0 that can surprise you, with workarounds.
+- [known-behaviours.md](known-behaviours.md): behaviours of 2.1.1 that can surprise you, with workarounds.
 - [migrating-from-jfirebase.md](migrating-from-jfirebase.md): moving an application from jFirebase to firestore-mapper 2.0.0.
 
 Every Java sample in these pages is a copy of a tagged region in `firestore-mapper-examples`, which is compiled and checked by `DocsSnippetsTest`.

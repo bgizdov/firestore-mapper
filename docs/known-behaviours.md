@@ -1,6 +1,6 @@
 # Known behaviours
 
-These are behaviours of 2.1.0 that can surprise you. Most are pinned by a test, so they will not change unnoticed. Where a workaround exists, it is given. Each item links to the page that covers it in detail.
+These are behaviours of 2.1.1 that can surprise you. Most are pinned by a test, so they will not change unnoticed. Where a workaround exists, it is given. Each item links to the page that covers it in detail.
 
 ## Reading and paths
 
@@ -15,8 +15,6 @@ These are behaviours of 2.1.0 that can surprise you. Most are pinned by a test, 
 - **Batch and transaction `set(entity)` write the create time as `null`** unless the entity already carries one. Load the entity first and pass that one in. See [transactions and batches](transactions-and-batches.md#create-and-update-times).
 - **`create` with a generated id stores the id field as `null`.** The id is only in the document path and on the returned entity. See [writing](writing.md#create).
 - **`update(UpdateAttribute)` with a map entry or a `ValuePath` replaces the whole top-level field.** To change one key and keep the rest, use `set(SetAttribute)`. See [writing](writing.md#updateupdateattribute).
-- **`set(entity, attribute)` throws a `NullPointerException` when a `LocalDateTime` create time is `null`.** It reads the entity's `@CreateTime` before writing, and a `null` `LocalDateTime` there fails the conversion. Set the create time on the entity first, or load the entity and pass that one in. See [writing](writing.md#sett-attribute).
-- **Attribute-based writes to a `LocalDate` or `LocalDateTime` temporal field fail.** `set(SetAttribute)` and `update(UpdateAttribute)` on a field with `@Temporal(TemporalType.LOCAL_DATE)` or `@Temporal(TemporalType.LOCAL_DATE_TIME)`, in the service, in batches and in transactions, throw a `PersistenceException` caused by a `ClassCastException`: the value is converted to a `Date` and then converted a second time. Use `set(entity)` or `updateFields` for these fields. See [writing](writing.md#setsetattribute).
 - **`updateFields(path, ...)` takes a literal document path.** The collection prefix is not applied, so include it yourself. See [writing](writing.md#updatefields).
 
 ## Setup and declarations
