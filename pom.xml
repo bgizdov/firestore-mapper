@@ -7,7 +7,7 @@
 
     <groupId>io.github.bgizdov</groupId>
     <artifactId>firestore-mapper-parent</artifactId>
-    <version>2.0.0</version>
+    <version>2.1.0</version>
     <packaging>pom</packaging>
 
     <name>firestore-mapper-parent</name>
@@ -168,6 +168,8 @@
                             <exclude>io/github/bgizdov/firestore/mapper/it/entity/*_</exclude>
                             <exclude>io/github/bgizdov/firestore/mapper/entity/TestClass_</exclude>
                             <exclude>io/github/bgizdov/firestore/mapper/entity/TestChildClass_</exclude>
+                            <exclude>io/github/bgizdov/firestore/mapper/entity/TemporalClass_</exclude>
+                            <exclude>io/github/bgizdov/firestore/mapper/entity/SnakeCaseClass_</exclude>
                         </excludes>
                     </configuration>
                     <executions>

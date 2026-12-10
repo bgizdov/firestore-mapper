@@ -32,21 +32,14 @@ With `SNAKE_CASE`, a `displayName` field is stored as `display_name`, and it is 
 
 ### Places that do not use the strategy
 
-Some places use the Java field name or the text you pass, and never the strategy:
+Some places use the text you pass, and never the strategy:
 
-- **Attribute-based writes.** `set(SetAttribute)`, `update(UpdateAttribute)` and `remove(RemoveAttribute)` use the Java name of the attribute, in the service, in batches and in transactions. So does `set(entity, attribute)`, which only the service has. This holds for the field names, for the key of a map attribute and for the update-time field, which `set(SetAttribute)` and `update(UpdateAttribute)` write themselves.
-- `select(Attribute)` sends the Java name.
 - `where*` and `orderBy*` methods that take a `String` field name do not translate it.
+- `select(String...)` does not translate the names.
 - `updateFields(path, field, value)` does not translate the field.
+- A `ValuePath` is written as given, so pass the stored names.
 
-Only a field whose name the strategy changes is affected. `name` and `age` are the same in Java and in `SNAKE_CASE`, so attribute-based writes to them are fine. For `displayName` or `lastModified` under `SNAKE_CASE`:
-
-- `set(person, Person_.lastModified)` fails, because the write names `lastModified` while the stored data has `last_modified`.
-- `set(SetAttribute)` and `update(UpdateAttribute)` on `displayName` add a new `displayName` key and leave `display_name` as it was. For the update-time field this means a second key next to the stored `last_modified`, which keeps its old value.
-- `remove(RemoveAttribute)` on `displayName` deletes nothing, because there is no such key.
-- A write to a map attribute lands under the Java name of the map. A query on that map uses the stored name, so it does not find the entry.
-
-To write such a field, use `updateFields(path, Map)`, which translates the top-level keys, or `set(entity)`. In the other places pass the stored name. See [querying](querying.md), [writing](writing.md), [transactions and batches](transactions-and-batches.md) and [known behaviours](known-behaviours.md).
+Everything that takes an `Attribute` uses the stored name: `set(SetAttribute)`, `update(UpdateAttribute)` and `remove(RemoveAttribute)`, in the service, in batches and in transactions, `set(entity, attribute)`, `select(Attribute...)`, `where*` and `orderBy*`. This holds for the field name, for the field of a map attribute (the map key is kept as you give it) and for the update-time field that `set(SetAttribute)` and `update(UpdateAttribute)` write. Documents written by 2.0.0 attribute-based writes under a naming strategy may hold stray keys under the Java name, such as `displayName` or `lastModified`; 2.1.0 no longer writes or reads them, and you can remove them with `updateFields` and `FieldValue.delete()`. See [querying](querying.md), [writing](writing.md), [transactions and batches](transactions-and-batches.md) and [known behaviours](known-behaviours.md).
 
 ## Collection prefix
 
@@ -61,7 +54,7 @@ final PersistenceService service = PersistenceServiceFactory.create(
     "io.github.bgizdov.firestore.mapper.examples.entity");
 ```
 
-The prefix applies to top-level collections and to writes that name a document by its keys, such as `SetAttribute` and `RemoveAttribute`. For a sub-collection, only the sub-collection name gets the prefix: the document is written to `person/p1/fu_employee/e1`, and the parent `person` keeps its name. Reading it through `subCollection` (`collection(Person.class).withId("p1").subCollection(Employee.class)`) looks in `fu_person/p1/fu_employee` and finds nothing, because `collection(Person.class)` puts the prefix on the parent too. Two reads look where the document was written. `QueryBuilder.withKeys(...)` with `findById` builds the same path as the write, `person/p1/fu_employee/e1`. A collection-group query on `Employee` uses the prefixed name `fu_employee`. Both are read from the source and not covered by a test. Even so, do not use a prefix with sub-collection entities, so that every way of reading them agrees. See [known behaviours](known-behaviours.md) and [sub-collections](sub-collections.md).
+The prefix applies to top-level collections and to writes that name a document by its keys, such as `SetAttribute` and `RemoveAttribute`. For a sub-collection of a child declared with `@Parent(X.class)`, only the sub-collection name gets the prefix: the document is written to `person/p1/fu_employee/e1`, and the parent `person` keeps its name. `subCollection` reads that same path: `collection(Person.class).withId("p1").subCollection(Employee.class)` queries `person/p1/fu_employee`, even though `collection(Person.class)` alone queries `fu_person`. A child that names its parent by a literal collection, such as `@Parent(collection = "fu_person")`, is written to that literal path, `fu_person/p1/fu_employee/e1`, and `subCollection` reads it there, as before. `subCollection(String, Class)` appends the collection you pass to the queried path as given, with no prefix handling. `QueryBuilder.withKeys(...)` with `findById` builds the same path, and a collection-group query on `Employee` uses the prefixed name `fu_employee`. The parent segment staying unprefixed may change in 3.0. See [known behaviours](known-behaviours.md) and [sub-collections](sub-collections.md).
 
 There is no factory method for a prefix without a strategy. Use `PropertyNamingStrategies.NONE` for the strategy.
 
@@ -71,6 +64,6 @@ The strategy and the prefix are not kept per service. They are kept in one share
 
 - The factory methods without a strategy or prefix leave the earlier values in place.
 - Set both once, at start-up, before the first read or write.
-- The strategy is captured when the mapping of a class is built, on first use. The mapping is then cached, so a later change of strategy does not reach classes that were already used.
+- The strategy is captured when the mapping of a class is built, on first use. The mapping is then cached, so a later change of strategy does not reach classes that were already used. Writes that take an `Attribute` use the names of that cached mapping too, so they always match what `set(entity)` writes for the class.
 - The prefix is read on every call, so a changed prefix applies at once.
 - A JVM cannot use two strategies, or two prefixes, at the same time.

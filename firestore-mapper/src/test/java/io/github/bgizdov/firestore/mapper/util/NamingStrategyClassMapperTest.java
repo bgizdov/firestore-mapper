@@ -107,6 +107,10 @@ class NamingStrategyClassMapperTest {
         public List<? extends Number> values;
     }
 
+    public static class PlainNumberHolder {
+        public Number value;
+    }
+
     public static class LowerBoundHolder {
         public List<? super Integer> values;
     }
@@ -547,10 +551,15 @@ class NamingStrategyClassMapperTest {
     }
 
     @Test
-    void longMaxValueSlipsPastThePrecisionLossGuardWhenReadAsDouble() {
-        // Long.MAX_VALUE becomes 2^63 as a double, and Double.longValue() saturates back to Long.MAX_VALUE
-        assertThat(read(map("primitiveDouble", Long.MAX_VALUE), Scalars.class).primitiveDouble)
-                .isEqualTo(9.223372036854775807E18d);
+    void longMaxValueIsRejectedWhenReadAsDouble() {
+        assertDeserializeFails(map("primitiveDouble", Long.MAX_VALUE), Scalars.class,
+                "Loss of precision while converting number to double: 9223372036854775807. Did you mean to use a 64-bit long instead?");
+    }
+
+    @Test
+    void longMinValueIsAcceptedWhenReadAsDouble() {
+        assertThat(read(map("primitiveDouble", Long.MIN_VALUE), Scalars.class).primitiveDouble)
+                .isEqualTo(-9.223372036854775808E18d);
     }
 
     @Test
@@ -567,10 +576,25 @@ class NamingStrategyClassMapperTest {
                 "Collections are not supported, please use Lists instead");
         assertDeserializeFails(map("values", map("a", "b")), IntKeyMapHolder.class,
                 "Only Maps with string keys are supported, but found Map with key type class java.lang.Integer");
-        assertDeserializeFails(map("values", java.util.Arrays.asList(1)), NumberHolder.class,
-                "Deserializing values to Number is not supported (found in field 'values.[0]')");
         assertDeserializeFails(map("values", java.util.Arrays.asList(1)), LowerBoundHolder.class,
                 "Generic lower-bounded wildcard types are not supported");
+    }
+
+    @Test
+    void numberElementsAreReadAsStored() {
+        assertThat(read(map("values", java.util.Arrays.asList(1L, 2.5d)), NumberHolder.class).values)
+                .isEqualTo(java.util.Arrays.asList(1L, 2.5d));
+    }
+
+    @Test
+    void numberFieldIsReadAsStored() {
+        assertThat(read(map("value", 7L), PlainNumberHolder.class).value).isEqualTo(7L);
+    }
+
+    @Test
+    void nonNumberIntoNumberIsRejected() {
+        assertDeserializeFails(map("value", "x"), PlainNumberHolder.class,
+                "Failed to convert value of type java.lang.String to Number");
     }
 
     // ---- deserialization of containers and beans ----------------------------------------------------------------

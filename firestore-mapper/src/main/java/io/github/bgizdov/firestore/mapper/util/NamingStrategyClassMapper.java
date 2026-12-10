@@ -361,6 +361,8 @@ public class NamingStrategyClassMapper {
             return (T) convertBigDecimal(o, context);
         } else if (Float.class.isAssignableFrom(clazz) || float.class.isAssignableFrom(clazz)) {
             return (T) (Float) convertDouble(o, context).floatValue();
+        } else if (Number.class.equals(clazz)) {
+            return (T) convertNumber(o, context);
         } else {
             throw deserializeError(
                     context.errorPath,
@@ -483,7 +485,7 @@ public class NamingStrategyClassMapper {
         } else if (o instanceof Long) {
             Long value = (Long) o;
             Double doubleValue = ((Long) o).doubleValue();
-            if (doubleValue.longValue() == value) {
+            if (new BigDecimal(doubleValue).compareTo(BigDecimal.valueOf(value)) == 0) {
                 return doubleValue;
             } else {
                 throw deserializeError(
@@ -518,6 +520,17 @@ public class NamingStrategyClassMapper {
             throw deserializeError(
                     context.errorPath,
                     "Failed to convert a value of type " + o.getClass().getName() + " to BigDecimal");
+        }
+    }
+
+    private static Number convertNumber(Object o,
+                                        NamingStrategyClassMapper.DeserializeContext context) {
+        if (o instanceof Number) {
+            return (Number) o;
+        } else {
+            throw deserializeError(
+                    context.errorPath,
+                    "Failed to convert value of type " + o.getClass().getName() + " to Number");
         }
     }
 

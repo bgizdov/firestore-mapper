@@ -8,12 +8,16 @@ import io.github.bgizdov.firestore.mapper.entity.Id;
 import io.github.bgizdov.firestore.mapper.entity.IdReference;
 import io.github.bgizdov.firestore.mapper.entity.Parent;
 import io.github.bgizdov.firestore.mapper.entity.UpdateTime;
+import io.github.bgizdov.firestore.mapper.entity.TestChildClass_;
 import io.github.bgizdov.firestore.mapper.exception.PersistenceException;
+import io.github.bgizdov.firestore.mapper.metadata.MetadataProcessor;
+import io.github.bgizdov.firestore.mapper.metadata.SetAttribute;
 import lombok.Data;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.lang.reflect.Field;
@@ -164,16 +168,13 @@ class EntityHelperImplTest {
                 .hasMessageContaining("Parent is missing either value/collection");
     }
 
-    // Pins current 1.6.x behaviour that differs from the original documentation (@Parent + @IdReference on one field).
     @Test
-    void parentAndIdReferenceWithSameClassOnOneField() {
+    void parentAndIdReferenceWithSameClassOnOneFieldCountsOnce() {
         final ParentAndIdReferenceSameClass object = new ParentAndIdReferenceSameClass();
         object.setId("1");
         object.setParentId("2");
 
-        assertThatThrownBy(() -> EntityHelper.INSTANCE.getDocumentPath(object))
-                .isExactlyInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("Duplicate key");
+        assertThat(EntityHelper.INSTANCE.getDocumentPath(object)).isEqualTo("super/2/dup/1");
     }
 
     @Test
@@ -194,6 +195,26 @@ class EntityHelperImplTest {
         Assertions.assertEquals("obj", mappedCollection);
     }
 
+
+    @Test
+    void missingParentIdOnTheEntityNamesTheField() {
+        final EntityParent object = new EntityParent();
+        object.setId("1");
+
+        assertThatThrownBy(() -> EntityHelper.INSTANCE.getDocumentPath(object))
+                .isExactlyInstanceOf(NullPointerException.class)
+                .hasMessage("parent id cannot be null: parentId");
+    }
+
+    @Test
+    void missingParentIdInTheKeysNamesTheField() {
+        MetadataProcessor.init("io.github.bgizdov.firestore.mapper.entity");
+        final var keys = SetAttribute.Helper.getKeys(SetAttribute.withKeys(TestChildClass_.id, "c1"));
+
+        assertThatThrownBy(() -> EntityHelper.INSTANCE.getDocumentPath(keys))
+                .isExactlyInstanceOf(NullPointerException.class)
+                .hasMessage("parent id cannot be null: testId");
+    }
 
     @Data
     @Entity("obj")
@@ -279,8 +300,8 @@ class EntityHelperImplTest {
     private static class ParentAndIdReferenceSameClass {
         @Id
         private String id;
-        @Parent(EntityParent.class)
-        @IdReference(EntityParent.class)
+        @Parent(EntitySuperParent.class)
+        @IdReference(EntitySuperParent.class)
         private String parentId;
     }
 }

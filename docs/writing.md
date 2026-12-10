@@ -14,9 +14,9 @@
 | `remove(RemoveAttribute)` | deletes the listed fields | `WriteResult` | not written | not written |
 | `delete(entities...)` | deletes documents | `List<WriteResult>` | - | - |
 
-Errors reported by Firestore are wrapped in a `PersistenceException`. An entity with a missing id or parent id fails earlier, with a different exception. A missing parent id fails with a `NullPointerException` before anything is sent. `set(SetAttribute)`, `update(UpdateAttribute)` and `remove` wrap it in a `PersistenceException`, and so does `writeInBatch`. A missing id on `set` or `delete` leaves the Firestore SDK to report the error.
+Errors reported by Firestore are wrapped in a `PersistenceException`. An entity with a missing id or parent id fails earlier, with a different exception. A missing parent id fails with a `NullPointerException` before anything is sent, whose message names the field ("parent id cannot be null: parentId"). `set(SetAttribute)`, `update(UpdateAttribute)` and `remove` wrap it in a `PersistenceException`, and so does `writeInBatch`. A missing id on `set` or `delete` leaves the Firestore SDK to report the error.
 
-**Naming strategies.** The attribute-based methods (`set(entity, attribute)`, `set(SetAttribute)`, `update(UpdateAttribute)` and `remove`) write under the Java field name, not the name the naming strategy gives it. This also applies to the update time that `set(SetAttribute)` and `update(UpdateAttribute)` write, and to batches and transactions. It matters only for a field whose name the strategy changes, such as `lastModified` under `SNAKE_CASE`. For such a field use `updateFields(path, Map)` or `set(entity)`. See [naming and prefix](naming-and-prefix.md#places-that-do-not-use-the-strategy).
+**Naming strategies.** The attribute-based methods (`set(entity, attribute)`, `set(SetAttribute)`, `update(UpdateAttribute)` and `remove`) write under the stored name the naming strategy gives the field, in batches and transactions too. The same holds for the update time they write. A `ValuePath` and `updateFields(path, field, value)` are used as given, so pass the stored names there. See [naming and prefix](naming-and-prefix.md#places-that-do-not-use-the-strategy).
 
 ## `create`
 
@@ -79,7 +79,7 @@ final WriteResult result = service.set(person, Person_.age); // only age is writ
 
 Only `age` is written. The stored name stays as it is, and neither time changes.
 
-Under a naming strategy this form uses the Java field name. For a field the strategy renames, such as `lastModified` under `SNAKE_CASE`, the write names a field that the stored data does not have, and it fails. See [naming and prefix](naming-and-prefix.md#places-that-do-not-use-the-strategy).
+Under a naming strategy this form writes the stored name of the attribute, for example `last_modified` for `lastModified` under `SNAKE_CASE`.
 
 ## `set(SetAttribute)`
 
@@ -98,7 +98,7 @@ final WriteResult result = service.set(
 
 The update time is set. The create time is not touched. This is the way to change a few fields and bump the update time without writing the rest of the entity.
 
-Under a naming strategy, `set(SetAttribute)` writes the field names and the update time under the Java field name, not the stored name. For a field the strategy renames, such as `displayName`, this adds a new `displayName` key and leaves `display_name` as it was. For the update time it adds a second key next to the stored one (for example `last_modified`), which keeps its old value. `update(UpdateAttribute)` behaves the same way. See [naming and prefix](naming-and-prefix.md#places-that-do-not-use-the-strategy) and [known behaviours](known-behaviours.md).
+Under a naming strategy, `set(SetAttribute)` writes the stored names of the fields and of the update time, for example `display_name` and `last_modified` under `SNAKE_CASE`. `update(UpdateAttribute)` does the same. A `ValuePath` is written as given. See [naming and prefix](naming-and-prefix.md#places-that-do-not-use-the-strategy).
 
 ## `update(UpdateAttribute)`
 
@@ -112,7 +112,7 @@ final WriteResult result = service.update(
         .update(Person_.age, 51));
 ```
 
-The listed fields change and the update time is set (see the naming-strategy note under `set(SetAttribute)`). The create time stays. If the document does not exist, `update` throws a `PersistenceException` and creates nothing. Use `set` when the document may be missing.
+The listed fields change and the update time is set (under the stored name, see the naming-strategy note under `set(SetAttribute)`). The create time stays. If the document does not exist, `update` throws a `PersistenceException` and creates nothing. Use `set` when the document may be missing.
 
 You can also update one entry of a map field, or a nested value by path:
 
@@ -167,7 +167,7 @@ final WriteResult result = service.remove(
 
 `remove(Employee_.salary)` deletes the field `salary`: the key is gone, not set to `null`. `removeMapKey` deletes one key of a map field. The other keys stay. `removeMap` deletes the whole map field, and `removeByPath` deletes a nested path by field names.
 
-`remove` does not change the update time. Under a naming strategy it uses the Java field name, so on a field the strategy renames it deletes nothing; see [naming and prefix](naming-and-prefix.md#places-that-do-not-use-the-strategy).
+`remove` does not change the update time. Under a naming strategy it removes the stored name of the field; see [naming and prefix](naming-and-prefix.md#places-that-do-not-use-the-strategy).
 
 ## `delete`
 

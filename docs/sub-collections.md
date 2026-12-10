@@ -64,12 +64,13 @@ final Timesheet created = service.create(timesheet);
 
 `@IdReference` can also name a collection instead of a class: `@IdReference(collection = "...")`.
 
+`@Parent(X.class)` and `@IdReference(X.class)` may sit on the same field. The field counts once, as the parent.
+
 ### Declarations that do not work
 
-Use `@Parent(X.class)`. These two forms look reasonable but fail:
+Use `@Parent(X.class)`. This form looks reasonable but fails:
 
 - A bare `@Parent` together with `@IdReference(X.class)` on the same field is rejected with an `EntityDeclarationException` ("Parent is missing either value/collection"). Write `@Parent(X.class)` instead.
-- `@Parent(X.class)` together with `@IdReference(X.class)` on the same field fails with an `IllegalStateException` ("Duplicate key"). Use one annotation per field.
 
 ## Reading sub-collection entities
 

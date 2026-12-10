@@ -176,7 +176,7 @@ final List<Person> names = service.find(
     collection(Person.class).select(Person_.name).orderBy(Person_.name));
 ```
 
-The `Attribute` form uses the attribute name as it is, without the naming strategy. If you use a naming strategy, check that the stored field name matches, or pass the stored name as a `String`.
+The `Attribute` form uses the stored name, so it follows the naming strategy. The `String` form sends the name as you give it, so pass the stored name there.
 
 ## `count`
 
