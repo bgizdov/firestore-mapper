@@ -109,11 +109,12 @@ public class EntityHelperImpl implements EntityHelper {
         final BeanMapper<T> beanMapper = ClassMapper.getBeanMapper((Class<T>) entity.getClass());
         Optional<String> optional = beanMapper.getCreateTime();
         return optional.map(s -> {
-            if (isFieldLocalDateTime(beanMapper, s)) {
-                return DateHelper.toDate((LocalDateTime) beanMapper.getValue(entity, s));
+            final Object value = beanMapper.getValue(entity, s);
+            if (value instanceof LocalDateTime) {
+                return DateHelper.toDate((LocalDateTime) value);
             }
 
-            return (Date) beanMapper.getValue(entity, s);
+            return (Date) value;
         });
     }
 

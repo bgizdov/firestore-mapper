@@ -21,6 +21,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.lang.reflect.Field;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.Date;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -303,5 +305,28 @@ class EntityHelperImplTest {
         @Parent(EntitySuperParent.class)
         @IdReference(EntitySuperParent.class)
         private String parentId;
+    }
+
+    @Test
+    void getCreateTimeIsEmptyWhenLocalDateTimeCreateTimeIsNull() {
+        assertThat(EntityHelper.INSTANCE.getCreateTime(new LocalDateTimeStamped())).isEmpty();
+    }
+
+    @Test
+    void getCreateTimeConvertsLocalDateTimeCreateTime() {
+        final LocalDateTimeStamped entity = new LocalDateTimeStamped();
+        entity.setCreated(LocalDateTime.of(2020, 3, 15, 13, 45, 59));
+
+        assertThat(EntityHelper.INSTANCE.getCreateTime(entity))
+            .contains(Date.from(LocalDateTime.of(2020, 3, 15, 13, 45, 59).toInstant(ZoneOffset.UTC)));
+    }
+
+    @Data
+    @Entity("stamped")
+    private static class LocalDateTimeStamped {
+        @Id
+        private String id;
+        @CreateTime
+        private LocalDateTime created;
     }
 }
