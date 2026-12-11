@@ -4,6 +4,7 @@ import static io.github.bgizdov.firestore.mapper.provider.firestore.query.QueryB
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.bgizdov.firestore.mapper.it.entity.Account;
 import io.github.bgizdov.firestore.mapper.it.entity.Person;
 import io.github.bgizdov.firestore.mapper.it.entity.PersonSummary;
 import io.github.bgizdov.firestore.mapper.it.entity.Product;
@@ -40,6 +41,8 @@ class ProjectionTest {
     record Converted(String name, Object price) { }
 
     record Timed(String name, Date lastModified) { }
+
+    record Versioned(String owner, java.time.Instant version) { }
 
     @AfterEach
     void restoreNaming() {
@@ -92,6 +95,13 @@ class ProjectionTest {
         assertThatThrownBy(() -> collection(Person.class).project(Empty.class))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("Empty");
+    }
+
+    @Test
+    void versionComponentRejected() {
+        assertThatThrownBy(() -> collection(Account.class).project(Versioned.class))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Record component 'version' of Versioned is not a property of Account");
     }
 
     @Test

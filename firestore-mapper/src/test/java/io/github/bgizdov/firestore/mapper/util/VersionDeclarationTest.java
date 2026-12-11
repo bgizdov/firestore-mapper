@@ -51,7 +51,7 @@ class VersionDeclarationTest {
         private String id;
         @Version
         @UpdateTime
-        private Date stamp;
+        private Instant stamp;
     }
 
     @Data
@@ -112,6 +112,9 @@ class VersionDeclarationTest {
     @Test
     void versionWithUpdateTimeOnSameFieldRejected() {
         assertRejected(VersionWithUpdateTime.class, "stamp");
+        EntityDeclarationException e = assertThrows(EntityDeclarationException.class,
+                () -> ClassMapper.getBeanMapper(VersionWithUpdateTime.class));
+        assertTrue(e.getMessage().endsWith("cannot be combined with @UpdateTime"), e.getMessage());
     }
 
     @Test

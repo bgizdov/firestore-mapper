@@ -346,9 +346,12 @@ public class BeanMapper<T> {
         return result;
     }
 
-    /** Whether {@code property} (a Java name) is a stored property: it exists and is not transient. */
+    /**
+     * Whether {@code property} (a Java name) is a stored property: it exists, is not transient and
+     * is not the {@code @Version} property (metadata, never stored).
+     */
     public boolean hasProperty(final String property) {
-        return properties.containsValue(property) && !transients.contains(property);
+        return properties.containsValue(property) && !transients.contains(property) && !property.equals(version);
     }
 
     /**
