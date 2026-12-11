@@ -8,11 +8,14 @@ import io.github.bgizdov.firestore.mapper.metadata.Attribute;
 import io.github.bgizdov.firestore.mapper.metadata.MapAttribute;
 import io.github.bgizdov.firestore.mapper.provider.firestore.EntityHelper;
 import io.github.bgizdov.firestore.mapper.query.Query;
+import io.github.bgizdov.firestore.mapper.util.BeanMapper;
+import io.github.bgizdov.firestore.mapper.util.ClassMapper;
 import io.github.bgizdov.firestore.mapper.util.PropertyNamingStrategy;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import javax.annotation.Nonnull;
 
@@ -34,7 +37,7 @@ abstract class QueryImpl<T> implements Query<T> {
 
     @Override
     public <X> Query<T> whereEqualTo(final Attribute<T, X> field, final X value) {
-        whereEqualTo(getNameWithStrategy(field), value);
+        whereEqualTo(getNameWithStrategy(field), filterValue(field, value));
         return this;
     }
 
@@ -51,7 +54,7 @@ abstract class QueryImpl<T> implements Query<T> {
 
     @Override
     public <X> Query<T> whereNotEqualTo(final Attribute<T, X> field, final X value) {
-        whereNotEqualTo(getNameWithStrategy(field), value);
+        whereNotEqualTo(getNameWithStrategy(field), filterValue(field, value));
         return this;
     }
 
@@ -68,7 +71,7 @@ abstract class QueryImpl<T> implements Query<T> {
 
     @Override
     public <X> Query<T> whereGreaterThan(final Attribute<T, X> field, final X value) {
-        whereGreaterThan(getNameWithStrategy(field), value);
+        whereGreaterThan(getNameWithStrategy(field), filterValue(field, value));
         return this;
     }
 
@@ -80,7 +83,7 @@ abstract class QueryImpl<T> implements Query<T> {
 
     @Override
     public <X> Query<T> whereGreaterThanOrEqualTo(final Attribute<T, X> field, final X value) {
-        whereGreaterThanOrEqualTo(getNameWithStrategy(field), value);
+        whereGreaterThanOrEqualTo(getNameWithStrategy(field), filterValue(field, value));
         return this;
     }
 
@@ -92,7 +95,7 @@ abstract class QueryImpl<T> implements Query<T> {
 
     @Override
     public <X> Query<T> whereLessThan(final Attribute<T, X> field, final X value) {
-        whereLessThan(getNameWithStrategy(field), value);
+        whereLessThan(getNameWithStrategy(field), filterValue(field, value));
         return this;
     }
 
@@ -104,7 +107,7 @@ abstract class QueryImpl<T> implements Query<T> {
 
     @Override
     public <X> Query<T> whereLessThanOrEqualTo(final Attribute<T, X> field, final X value) {
-        whereLessThanOrEqualTo(getNameWithStrategy(field), value);
+        whereLessThanOrEqualTo(getNameWithStrategy(field), filterValue(field, value));
         return this;
     }
 
@@ -116,7 +119,7 @@ abstract class QueryImpl<T> implements Query<T> {
 
     @Override
     public <X> Query<T> whereArrayContains(final Attribute<T, X> field, final Object value) {
-        whereArrayContains(getNameWithStrategy(field), value);
+        whereArrayContains(getNameWithStrategy(field), filterElement(field, value));
         return this;
     }
 
@@ -128,7 +131,7 @@ abstract class QueryImpl<T> implements Query<T> {
 
     @Override
     public <X> Query<T> whereArrayContainsAny(final Attribute<T, X> field, final List<Object> values) {
-        whereArrayContainsAny(getNameWithStrategy(field), values);
+        whereArrayContainsAny(getNameWithStrategy(field), filterElements(field, values));
         return this;
     }
 
@@ -140,7 +143,7 @@ abstract class QueryImpl<T> implements Query<T> {
 
     @Override
     public <X> Query<T> whereIn(final Attribute<T, X> field, final List<X> values) {
-        whereIn(getNameWithStrategy(field), values);
+        whereIn(getNameWithStrategy(field), filterValues(field, values));
         return this;
     }
 
@@ -152,8 +155,32 @@ abstract class QueryImpl<T> implements Query<T> {
 
     @Override
     public <X> Query<T> whereNotIn(final Attribute<T, X> field, final List<X> values) {
-        whereNotIn(getNameWithStrategy(field), values);
+        whereNotIn(getNameWithStrategy(field), filterValues(field, values));
         return this;
+    }
+
+    private <X> BeanMapper<T> beanMapper(Attribute<T, X> field) {
+        return ClassMapper.getBeanMapper(field.getDeclaringType());
+    }
+
+    private <X> Object filterValue(Attribute<T, X> field, Object value) {
+        return beanMapper(field).toFilterValue(field.getName(), value);
+    }
+
+    private <X> Object filterElement(Attribute<T, X> field, Object value) {
+        return beanMapper(field).toFilterElement(field.getName(), value);
+    }
+
+    // in / not-in: each given value is a whole field value
+    private <X> List<Object> filterValues(Attribute<T, X> field, List<?> values) {
+        final BeanMapper<T> mapper = beanMapper(field);
+        return values.stream().map(v -> mapper.toFilterValue(field.getName(), v)).collect(Collectors.toList());
+    }
+
+    // array-contains-any: each given value is one array element
+    private <X> List<Object> filterElements(Attribute<T, X> field, List<?> values) {
+        final BeanMapper<T> mapper = beanMapper(field);
+        return values.stream().map(v -> mapper.toFilterElement(field.getName(), v)).collect(Collectors.toList());
     }
 
     private <X> String getNameWithStrategy(Attribute<T, X> field) {

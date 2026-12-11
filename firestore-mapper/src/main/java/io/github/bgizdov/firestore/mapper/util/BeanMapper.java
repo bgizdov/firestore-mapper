@@ -326,6 +326,26 @@ public class BeanMapper<T> {
         return ClassMapper.serialize(converted == null ? value : converted.toStoredElement(value));
     }
 
+    /**
+     * Converts a value used to filter on a property: the property's {@code @Convert} converter when
+     * it has one (applied to the whole value, so a list field gets each element converted),
+     * otherwise the built-in conversion of {@code BigDecimal} and {@code Instant}; any other value
+     * is returned unchanged.
+     */
+    public Object toFilterValue(final String property, final Object value) {
+        final ConvertedField converted = converters.get(property);
+        return converted != null ? converted.toStored(value) : ConverterRegistry.toStoredBuiltIn(value);
+    }
+
+    /**
+     * Converts one value matched against the elements of an array property
+     * ({@code whereArrayContains}): the converter applies to the single element.
+     */
+    public Object toFilterElement(final String property, final Object value) {
+        final ConvertedField converted = converters.get(property);
+        return converted != null ? converted.toStoredElement(value) : ConverterRegistry.toStoredBuiltIn(value);
+    }
+
     /** The converter declared with {@code @Convert} on the property, if any. */
     public Optional<Converter<Object, Object>> converterFor(final String property) {
         return Optional.ofNullable(converters.get(property)).map(ConvertedField::converter);

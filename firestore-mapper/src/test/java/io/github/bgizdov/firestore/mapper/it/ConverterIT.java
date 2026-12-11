@@ -74,4 +74,29 @@ class ConverterIT extends EmulatorTestSupport {
         assertThat(service.findById(collection(Product.class).withId("p1")).get().getReleasedAt())
             .isEqualTo(Instant.ofEpochSecond(1_700_000_000, 123_456_000));
     }
+
+    @Test
+    void filtersOnConvertedAndInstantFields() {
+        service.create(product());
+        final Product other = product();
+        other.setId("p2");
+        other.setPrice(new Money(50, "USD"));
+        other.setReleasedAt(Instant.ofEpochSecond(1_600_000_000));
+        service.create(other);
+
+        assertThat(service.find(collection(Product.class).whereEqualTo(Product_.price, new Money(1234, "EUR"))))
+            .extracting(Product::getId).containsExactly("p1");
+        assertThat(service.find(collection(Product.class)
+            .whereIn(Product_.price, List.of(new Money(50, "USD"), new Money(1, "XXX")))))
+            .extracting(Product::getId).containsExactly("p2");
+        assertThat(service.find(collection(Product.class)
+            .whereGreaterThan(Product_.releasedAt, Instant.ofEpochSecond(1_650_000_000))))
+            .extracting(Product::getId).containsExactly("p1");
+        assertThat(service.find(collection(Product.class)
+            .whereArrayContains(Product_.history, new Money(2, "USD"))))
+            .extracting(Product::getId).containsExactlyInAnyOrder("p1", "p2");
+        assertThat(service.find(collection(Product.class)
+            .whereEqualTo(Product_.weight, new BigDecimal("1.5"))))
+            .extracting(Product::getId).containsExactlyInAnyOrder("p1", "p2");
+    }
 }
