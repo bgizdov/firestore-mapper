@@ -6,6 +6,8 @@ import io.github.bgizdov.firestore.mapper.metadata.Attribute;
 import io.github.bgizdov.firestore.mapper.metadata.RemoveAttribute;
 import io.github.bgizdov.firestore.mapper.metadata.SetAttribute;
 import io.github.bgizdov.firestore.mapper.metadata.UpdateAttribute;
+import io.github.bgizdov.firestore.mapper.query.Aggregation;
+import io.github.bgizdov.firestore.mapper.query.AggregationResult;
 import io.github.bgizdov.firestore.mapper.query.Query;
 import io.github.bgizdov.firestore.mapper.transaction.Transaction;
 import io.github.bgizdov.firestore.mapper.transaction.WriteBatch;
@@ -56,7 +58,24 @@ public interface PersistenceService {
 
     <T> long count(Query<T> query);
 
+    /**
+     * Sums a field by its stored name. See {@link #sum(Query, Attribute)} for the typed variant.
+     */
     <T> Object sum(Query<T> query, String field);
+
+    /** Sum of a numeric attribute: a Long for integers, a Double otherwise, 0L when nothing matches. */
+    <T> Number sum(Query<T> query, Attribute<T, ? extends Number> attribute);
+
+    /** Average of a numeric attribute, empty when nothing matches. */
+    <T> Optional<Double> average(Query<T> query, Attribute<T, ? extends Number> attribute);
+
+    /**
+     * Runs 1 to 5 distinct aggregations in one request; duplicates are collapsed.
+     *
+     * @throws IllegalArgumentException if fewer than 1 or more than 5 distinct aggregations are given
+     */
+    @SuppressWarnings("unchecked")
+    <T> AggregationResult aggregate(Query<T> query, Aggregation<T, ?>... aggregations);
 
     static void init() {
     }

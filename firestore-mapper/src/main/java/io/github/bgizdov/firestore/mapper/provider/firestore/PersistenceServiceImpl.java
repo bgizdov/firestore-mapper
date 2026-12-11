@@ -9,6 +9,8 @@ import io.github.bgizdov.firestore.mapper.exception.PersistenceException;
 import io.github.bgizdov.firestore.mapper.metadata.*;
 import io.github.bgizdov.firestore.mapper.metadata.SetAttribute.Helper;
 import io.github.bgizdov.firestore.mapper.provider.firestore.query.QueryBuilder;
+import io.github.bgizdov.firestore.mapper.query.Aggregation;
+import io.github.bgizdov.firestore.mapper.query.AggregationResult;
 import io.github.bgizdov.firestore.mapper.query.Query;
 import io.github.bgizdov.firestore.mapper.transaction.Transaction;
 import io.github.bgizdov.firestore.mapper.transaction.WriteBatch;
@@ -333,6 +335,7 @@ class PersistenceServiceImpl implements PersistenceService {
         }
     }
 
+    @Override
     public <T> Object sum(Query<T> query, String fieldName) {
         try {
             AggregateQuery aggregateQuery = QueryAdapter.toFirebaseQuery(firestore, query).aggregate(AggregateField.sum(fieldName));
@@ -341,6 +344,49 @@ class PersistenceServiceImpl implements PersistenceService {
         } catch (final Exception e) {
             throw new PersistenceException(e);
         }
+    }
+
+    @Override
+    public <T> Number sum(final Query<T> query, final Attribute<T, ? extends Number> attribute) {
+        return aggregate(query, Aggregation.<T>sum(attribute)).get(Aggregation.<T>sum(attribute));
+    }
+
+    @Override
+    public <T> Optional<Double> average(final Query<T> query, final Attribute<T, ? extends Number> attribute) {
+        return aggregate(query, Aggregation.<T>average(attribute)).get(Aggregation.<T>average(attribute));
+    }
+
+    @Override
+    @SafeVarargs
+    public final <T> AggregationResult aggregate(final Query<T> query, final Aggregation<T, ?>... aggregations) {
+        final Set<Aggregation<?, ?>> distinct = new LinkedHashSet<>(Arrays.asList(aggregations));
+        if (distinct.isEmpty() || distinct.size() > 5) {
+            throw new IllegalArgumentException(
+                    "Between 1 and 5 distinct aggregations are required, got " + distinct.size());
+        }
+        try {
+            final AggregateField[] fields = distinct.stream()
+                    .filter(a -> !isCount(a)).map(Aggregation::toAggregateField).toArray(AggregateField[]::new);
+            final com.google.cloud.firestore.Query sdkQuery = QueryAdapter.toFirebaseQuery(firestore, query);
+            final AggregateQuery aggregateQuery = distinct.stream().anyMatch(PersistenceServiceImpl::isCount)
+                    ? sdkQuery.aggregate(AggregateField.count(), fields)
+                    : sdkQuery.aggregate(fields[0], Arrays.copyOfRange(fields, 1, fields.length));
+            final AggregateQuerySnapshot snapshot = aggregateQuery.get().get();
+            final Map<Aggregation<?, ?>, Object> values = new LinkedHashMap<>();
+            for (final Aggregation<?, ?> aggregation : distinct) {
+                values.put(aggregation, aggregation.read(snapshot));
+            }
+            return new AggregationResult(values);
+        } catch (final InterruptedException | ExecutionException e) {
+            if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
+            throw new PersistenceException(e);
+        }
+    }
+
+    private static boolean isCount(final Aggregation<?, ?> aggregation) {
+        return aggregation.storedName() == null;
     }
 
     @SuppressWarnings("unchecked")

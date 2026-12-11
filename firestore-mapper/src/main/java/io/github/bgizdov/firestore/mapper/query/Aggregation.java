@@ -1,0 +1,128 @@
+package io.github.bgizdov.firestore.mapper.query;
+
+import com.google.cloud.firestore.AggregateField;
+import com.google.cloud.firestore.AggregateQuerySnapshot;
+import io.github.bgizdov.firestore.mapper.metadata.Attribute;
+import io.github.bgizdov.firestore.mapper.provider.firestore.EntityHelper;
+import io.github.bgizdov.firestore.mapper.util.ClassMapper;
+
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * A server-side aggregation over a query, built from generated metadata attributes.
+ * Pass up to five of them to {@code PersistenceService.aggregate} and read the values from the
+ * returned {@link AggregationResult}.
+ *
+ * @param <T> the entity type
+ * @param <R> the type of the aggregated value
+ */
+public final class Aggregation<T, R> {
+
+    private enum Kind { COUNT, SUM, AVERAGE }
+
+    private final Kind kind;
+    private final Attribute<T, ? extends Number> attribute;
+
+    private Aggregation(final Kind kind, final Attribute<T, ? extends Number> attribute) {
+        this.kind = kind;
+        this.attribute = attribute;
+    }
+
+    /** The number of documents matching the query. */
+    public static <T> Aggregation<T, Long> count() {
+        return new Aggregation<>(Kind.COUNT, null);
+    }
+
+    /**
+     * The sum of a numeric attribute: a {@code Long} for integer values, a {@code Double} otherwise,
+     * and {@code 0L} when no document matches.
+     *
+     * @throws IllegalArgumentException if the attribute is declared with {@code @Convert}
+     */
+    public static <T> Aggregation<T, Number> sum(final Attribute<T, ? extends Number> attribute) {
+        return new Aggregation<>(Kind.SUM, checked(attribute));
+    }
+
+    /**
+     * The average of a numeric attribute, empty when no document matches.
+     *
+     * @throws IllegalArgumentException if the attribute is declared with {@code @Convert}
+     */
+    public static <T> Aggregation<T, Optional<Double>> average(final Attribute<T, ? extends Number> attribute) {
+        return new Aggregation<>(Kind.AVERAGE, checked(attribute));
+    }
+
+    private static <T> Attribute<T, ? extends Number> checked(final Attribute<T, ? extends Number> attribute) {
+        Objects.requireNonNull(attribute, "attribute");
+        final boolean converted = ClassMapper.getBeanMapper(attribute.getDeclaringType())
+                .converterFor(attribute.getName()).isPresent();
+        if (converted) {
+            throw new IllegalArgumentException("Cannot aggregate field '" + attribute.getName() + "' of "
+                    + attribute.getDeclaringType().getName() + ": it is declared with @Convert,"
+                    + " so the stored value is not the Java value");
+        }
+        return attribute;
+    }
+
+    /**
+     * Internal: the stored field name, translated with the configured naming strategy.
+     * Not part of the supported API.
+     */
+    public String storedName() {
+        return attribute == null ? null : EntityHelper.INSTANCE.getPropertyNamingStrategy().translate(attribute.getName());
+    }
+
+    /** Internal: the Firestore SDK field for this aggregation. Not part of the supported API. */
+    public AggregateField toAggregateField() {
+        switch (kind) {
+            case SUM:
+                return AggregateField.sum(storedName());
+            case AVERAGE:
+                return AggregateField.average(storedName());
+            default:
+                return AggregateField.count();
+        }
+    }
+
+    /** Internal: reads this aggregation's value from an SDK snapshot. Not part of the supported API. */
+    public Object read(final AggregateQuerySnapshot snapshot) {
+        final AggregateField field = toAggregateField();
+        switch (kind) {
+            case SUM:
+                final Object sum = snapshot.get(field);
+                return sum == null ? Long.valueOf(0L) : sum;
+            case AVERAGE:
+                return Optional.ofNullable(snapshot.getDouble(field));
+            default:
+                return snapshot.getCount();
+        }
+    }
+
+    @Override
+    public boolean equals(final Object o) {
+        if (this == o) {
+            return true;
+        }
+        if (!(o instanceof Aggregation)) {
+            return false;
+        }
+        final Aggregation<?, ?> other = (Aggregation<?, ?>) o;
+        return kind == other.kind
+                && (attribute == null ? other.attribute == null
+                : other.attribute != null
+                && attribute.getDeclaringType().equals(other.attribute.getDeclaringType())
+                && attribute.getName().equals(other.attribute.getName()));
+    }
+
+    @Override
+    public int hashCode() {
+        return attribute == null ? kind.hashCode()
+                : Objects.hash(kind, attribute.getDeclaringType(), attribute.getName());
+    }
+
+    @Override
+    public String toString() {
+        return kind + (attribute == null ? "" : "(" + attribute.getName() + ")");
+    }
+}
