@@ -6,13 +6,17 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.google.api.gax.grpc.GrpcStatusCode;
 import com.google.api.gax.rpc.ApiException;
 import com.google.api.gax.rpc.ApiExceptionFactory;
+import com.google.cloud.NoCredentials;
 import com.google.cloud.Timestamp;
+import com.google.cloud.firestore.Firestore;
+import com.google.cloud.firestore.FirestoreOptions;
 import com.google.cloud.firestore.Precondition;
 import io.github.bgizdov.firestore.mapper.exception.OptimisticLockException;
 import io.github.bgizdov.firestore.mapper.it.entity.Account;
 import io.grpc.Status;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutionException;
 import org.junit.jupiter.api.Test;
 
@@ -64,6 +68,23 @@ class VersionSupportTest {
             new RuntimeException("firestore", apiException(Status.Code.FAILED_PRECONDITION)));
 
         assertThat(VersionSupport.isConflict(wrapped)).isTrue();
+    }
+
+    @Test
+    void emptyUpdateRejected() throws Exception {
+        final Firestore firestore = FirestoreOptions.newBuilder()
+            .setProjectId("unit").setHost("localhost:1")
+            .setCredentials(NoCredentials.getInstance()).build().getService();
+        try {
+            final Precondition precondition = Precondition.updatedAt(Timestamp.ofTimeSecondsAndNanos(1, 0));
+
+            assertThatThrownBy(() -> VersionSupport.update(firestore.batch(), firestore.document("account/a1"),
+                    Map.of(), precondition))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Versioned update of account/a1 has no stored field to write");
+        } finally {
+            firestore.close();
+        }
     }
 
     @Test

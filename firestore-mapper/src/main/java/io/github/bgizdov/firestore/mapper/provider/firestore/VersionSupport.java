@@ -57,12 +57,13 @@ final class VersionSupport {
     /**
      * Adds an update of every top-level key of {@code data} under {@code precondition}. Each key is
      * one {@link FieldPath} segment, so keys are never split on dots; null values are written as nulls.
+     *
+     * @throws IllegalStateException if {@code data} is empty
      */
     static void update(final UpdateBuilder<?> builder, final DocumentReference ref,
                        final Map<String, Object> data, final Precondition precondition) {
         if (data.isEmpty()) {
-            builder.update(ref, data, precondition);
-            return;
+            throw new IllegalStateException("Versioned update of " + ref.getPath() + " has no stored field to write");
         }
         final Iterator<Map.Entry<String, Object>> entries = data.entrySet().iterator();
         final Map.Entry<String, Object> first = entries.next();

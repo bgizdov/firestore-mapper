@@ -187,6 +187,10 @@ class PersistenceServiceImpl implements PersistenceService {
         // the merge field must match the key beanMapper.serialize writes
         final List<String> fields = Lists.newArrayList(beanMapper.storedName(attribute.getName()));
         final boolean versioned = entityHelper.isVersioned(getClass(entity));
+        if (versioned && !beanMapper.hasProperty(attribute.getName())) {
+            throw new IllegalArgumentException(attribute.getName() + " is not a stored property of "
+                    + getClass(entity).getSimpleName());
+        }
         final Precondition precondition = versioned
                 ? VersionSupport.precondition(entity, entityHelper.getDocumentPath(entity)) : null;
         Date date = new Date();

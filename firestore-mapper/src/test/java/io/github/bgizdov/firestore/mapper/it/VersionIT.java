@@ -17,7 +17,10 @@ import io.github.bgizdov.firestore.mapper.it.entity.Account;
 import io.github.bgizdov.firestore.mapper.it.entity.Account_;
 import io.github.bgizdov.firestore.mapper.it.entity.Person;
 import io.github.bgizdov.firestore.mapper.it.entity.Person_;
+import io.github.bgizdov.firestore.mapper.PersistenceService;
 import io.github.bgizdov.firestore.mapper.metadata.UpdateAttribute;
+import io.github.bgizdov.firestore.mapper.provider.firestore.PersistenceServiceFactory;
+import io.github.bgizdov.firestore.mapper.util.PropertyNamingStrategies;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -41,6 +44,16 @@ class VersionIT extends EmulatorTestSupport {
         private Map<String, Object> options;
         @Version
         private Timestamp version;
+    }
+
+    @Data
+    @Entity("dotted_account")
+    public static class DottedAccount {
+        @Id
+        private String id;
+        private String ownerName;
+        @Version
+        private Instant version;
     }
 
     private static Account account(final String owner, final long balance) {
@@ -262,6 +275,73 @@ class VersionIT extends EmulatorTestSupport {
         service.setOverwrite(missing);
         service.delete(missing);
         assertThat(rawDocument("person/p2")).isNull();
+    }
+
+    @Test
+    void setVersionAttributeRejected() {
+        service.create(account("ann", 10));
+        final Account copy = read();
+
+        assertThatThrownBy(() -> service.set(copy, Account_.version))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("version is not a stored property of Account");
+        assertThat(rawDocument(PATH)).doesNotContainKey("version");
+    }
+
+    @Test
+    void mixedSetRefreshesVersionAndAppliesPlainWrite() throws Exception {
+        service.create(account("ann", 10));
+        final Account copy = read();
+        copy.setBalance(20L);
+        final Person person = new Person();
+        person.setPersonId("p1");
+        person.setName("ann");
+
+        final List<WriteResult> results = service.set(copy, person);
+
+        assertThat(results).hasSize(2);
+        assertThat(copy.getVersion()).isEqualTo(instant(results.get(0).getUpdateTime()))
+            .isEqualTo(instant(storedUpdateTime(PATH)));
+        assertThat(rawDocument(PATH)).containsEntry("balance", 20L);
+        assertThat(rawDocument("person/p1")).containsEntry("name", "ann");
+    }
+
+    @Test
+    void staleMixedSetNamesOnlyVersionedPath() {
+        service.create(account("ann", 10));
+        final Account first = read();
+        final Account second = read();
+        service.set(first);
+        final Person person = new Person();
+        person.setPersonId("p1");
+        person.setName("ann");
+
+        assertThatThrownBy(() -> service.set(second, person))
+            .isInstanceOf(OptimisticLockException.class)
+            .hasMessage("Document(s) account/a1 changed or deleted since read");
+        assertThat(rawDocument("person/p1")).isNull();
+    }
+
+    @Test
+    void dottedStoredKeyIsOneTopLevelField() {
+        // DottedAccount is first mapped here, so its mapping is cached with LOWER_DOT_CASE
+        final PersistenceService dotted = PersistenceServiceFactory.create(
+            firestore, "", PropertyNamingStrategies.LOWER_DOT_CASE, "io.github.bgizdov.firestore.mapper.it.entity");
+        try {
+            final DottedAccount account = new DottedAccount();
+            account.setId("d1");
+            account.setOwnerName("ann");
+            dotted.create(account);
+            account.setOwnerName("bob");
+
+            dotted.set(account);
+
+            final Map<String, Object> raw = rawDocument("dotted_account/d1");
+            assertThat(raw).containsEntry("owner.name", "bob").doesNotContainKey("owner");
+        } finally {
+            PersistenceServiceFactory.create(firestore, "", PropertyNamingStrategies.NONE,
+                "io.github.bgizdov.firestore.mapper.it.entity");
+        }
     }
 
     @Test
