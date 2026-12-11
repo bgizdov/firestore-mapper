@@ -2,6 +2,7 @@ package io.github.bgizdov.firestore.mapper.util;
 
 import com.google.cloud.firestore.FieldValue;
 import com.google.cloud.firestore.annotation.Exclude;
+import io.github.bgizdov.firestore.mapper.convert.Convert;
 import io.github.bgizdov.firestore.mapper.convert.Converter;
 import io.github.bgizdov.firestore.mapper.entity.CreateTime;
 import io.github.bgizdov.firestore.mapper.entity.Entity;
@@ -14,6 +15,9 @@ import io.github.bgizdov.firestore.mapper.entity.Temporal;
 import io.github.bgizdov.firestore.mapper.entity.TemporalType;
 import io.github.bgizdov.firestore.mapper.entity.Transient;
 import io.github.bgizdov.firestore.mapper.entity.UpdateTime;
+import io.github.bgizdov.firestore.mapper.entity.Version;
+import com.google.cloud.Timestamp;
+import java.time.Instant;
 import io.github.bgizdov.firestore.mapper.provider.firestore.EntityHelper;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -53,6 +57,7 @@ public class BeanMapper<T> {
     private final Map<String, ConvertedField> converters;
     private final String createTime;
     private final String updateTime;
+    private final String version;
     private final Map<String, IdReference> idReferences;
     private final PropertyNamingStrategy namingStrategy;
 
@@ -174,6 +179,7 @@ public class BeanMapper<T> {
         this.id = idProperty;
         this.createTime = createdProperty;
         this.updateTime = updatedProperty;
+        this.version = findVersion(clazz);
 
         Class<? super T> currentClass = clazz;
         do {
@@ -247,6 +253,46 @@ public class BeanMapper<T> {
         return Optional.ofNullable(updateTime);
     }
 
+    /** The Java name of the {@code @Version} property, if the class declares one. */
+    public Optional<String> getVersion() {
+        return Optional.ofNullable(version);
+    }
+
+    /**
+     * Finds and validates the single {@code @Version} field of the class hierarchy. The field is
+     * registered in {@link #fields} so it can be set even when it has no getter or setter.
+     */
+    private String findVersion(final Class<?> type) {
+        Field found = null;
+        for (Class<?> current = type; current != null && current != Object.class; current = current.getSuperclass()) {
+            for (Field field : current.getDeclaredFields()) {
+                if (Modifier.isStatic(field.getModifiers()) || !field.isAnnotationPresent(Version.class)) {
+                    continue;
+                }
+                final String where = "@Version on field " + field.getName() + " of class " + type.getName();
+                if (found != null) {
+                    throw new EntityDeclarationException(where + ": multiple @Version fields found");
+                }
+                if (field.getType() != Instant.class && field.getType() != Timestamp.class) {
+                    throw new EntityDeclarationException(where + " must be java.time.Instant or com.google.cloud.Timestamp, found "
+                            + field.getType().getName());
+                }
+                for (Class<? extends java.lang.annotation.Annotation> other : java.util.List.of(UpdateTime.class, CreateTime.class, Id.class, Convert.class)) {
+                    if (field.isAnnotationPresent(other)) {
+                        throw new EntityDeclarationException(where + " cannot be combined with @" + other.getSimpleName());
+                    }
+                }
+                found = field;
+            }
+        }
+        if (found == null) {
+            return null;
+        }
+        found.setAccessible(true);
+        fields.putIfAbsent(found.getName(), found);
+        return found.getName();
+    }
+
     private void addProperty(String property) {
         String oldValue = properties.put(property.toLowerCase(Locale.US), property);
         if (oldValue != null && !property.equals(oldValue)) {
@@ -268,7 +314,7 @@ public class BeanMapper<T> {
         Map<String, Object> result = new HashMap<>();
         for (String property : properties.values()) {
 
-            if (transients.contains(property)) {
+            if (transients.contains(property) || property.equals(version)) {
                 continue;
             }
 

@@ -13,6 +13,8 @@ import io.github.bgizdov.firestore.mapper.metadata.AttributeValue;
 import io.github.bgizdov.firestore.mapper.metadata.Value;
 import io.github.bgizdov.firestore.mapper.util.*;
 
+import com.google.cloud.Timestamp;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Date;
 import java.util.List;
@@ -133,6 +135,34 @@ public class EntityHelperImpl implements EntityHelper {
         }
 
         return false;
+    }
+
+    @Override
+    public boolean isVersioned(final Class<?> type) {
+        return ClassMapper.getBeanMapper(type).getVersion().isPresent();
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public <T> Optional<Timestamp> getVersion(final T entity) {
+        final BeanMapper<T> beanMapper = ClassMapper.getBeanMapper((Class<T>) entity.getClass());
+        return beanMapper.getVersion()
+                .map(property -> beanMapper.getValue(entity, property))
+                .map(value -> value instanceof Instant
+                        ? Timestamp.ofTimeSecondsAndNanos(((Instant) value).getEpochSecond(), ((Instant) value).getNano())
+                        : (Timestamp) value);
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public <T> void setVersion(final T entity, final Timestamp version) {
+        final BeanMapper<T> beanMapper = ClassMapper.getBeanMapper((Class<T>) entity.getClass());
+        beanMapper.getVersion().ifPresent(property -> {
+            final Object value = beanMapper.getFields().get(property).getType() == Instant.class
+                    ? Instant.ofEpochSecond(version.getSeconds(), version.getNanos())
+                    : version;
+            beanMapper.setValue(entity, property, value);
+        });
     }
 
     private <T> StringBuilder getCollectionBuilder(final T entity) {

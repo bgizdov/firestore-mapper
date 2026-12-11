@@ -937,11 +937,16 @@ public class NamingStrategyClassMapper {
             PropertyNamingStrategy namingStrategy = EntityHelper.INSTANCE.getPropertyNamingStrategy();
             T instance = getInstance(values);
 
+            final String versionProperty = VersionField.nameOf(instance.getClass()).orElse(null);
             HashSet<String> deserialzedProperties = new HashSet<>();
             for (Map.Entry<String, Object> entry : values.entrySet()) {
                 String rawPropertyName = entry.getKey();
                 String propertyName = EntityHelper.INSTANCE.getPropertyNamingStrategy().translate(rawPropertyName);
                 NamingStrategyClassMapper.ErrorPath childPath = context.errorPath.child(propertyName);
+                if (propertyName.equals(versionProperty)) {
+                    // the version is the document's update time, never a stored field: ignore old data
+                    continue;
+                }
                 if (isSettersContainsKey(instance.getClass(), propertyName)) {
                     Method setter = getExistingSetter(instance.getClass(), propertyName);
                     Type[] params = setter.getGenericParameterTypes();
