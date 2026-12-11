@@ -256,7 +256,7 @@ final Page<Person> next = service.page(collection(Person.class).orderBy(Person_.
 
 - The query needs an explicit `orderBy`. `limit`, `offset` and the cursors are not allowed on it. Both fail with an `IllegalArgumentException`.
 - The document id is added as a last ordering key, so equal values are never skipped or repeated. Collection-group queries work.
-- You can order by the document id yourself with `orderBy("__name__")` or `orderByDesc("__name__")`. Then no extra key is added. Firestore allows no ordering after the document id.
+- You can order by the document id yourself with `orderBy("__name__")` or `orderByDesc("__name__")`. Then no extra key is added. Firestore allows no ordering after the document id. The emulator refuses a descending document-id scan with no filter (`Firestore does not support descending key scans`); check this against your own database before relying on `orderByDesc("__name__")` alone.
 - If a `select` leaves out an ordering field, it is added to the selection.
 - The query is built when you call `page`. Changing the `QueryBuilder` afterwards does not change `next()`.
 - `hasNext` is known without an extra request. `page(projection, size)` and `page(projection, size, token)` page a projection.

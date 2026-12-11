@@ -64,7 +64,7 @@ Here `dueDate` is stored as 2026-12-31 00:00 UTC and `paidAt` as 2026-12-01 09:3
 
 Since 2.2.0 an `Instant` is written as a Firestore `Timestamp` and read back as an `Instant`. It works as a field, a list element and a map value. Firestore keeps microseconds, so anything finer is dropped on write.
 
-Before 2.2.0 an `Instant` field was written as a map `{epochSecond, nano}`. Data stored in that shape is not read as an `Instant` by 2.2.0. See [known behaviours](known-behaviours.md#types).
+Before 2.2.0 an `Instant` field was written as a map `{epochSecond, nano}`. Data stored in that shape is not read as an `Instant` by 2.2.0. See [upgrading from 2.1.1](known-behaviours.md#upgrading-from-211).
 
 ## Records
 
