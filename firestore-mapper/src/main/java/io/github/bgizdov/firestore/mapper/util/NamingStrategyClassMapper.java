@@ -932,9 +932,8 @@ public class NamingStrategyClassMapper {
                         throw deserializeError(childPath, "Setter does not have exactly one parameter");
                     }
                     Type resolvedType = resolveType(params[0], types);
-                    Object value =
-                            NamingStrategyClassMapper.deserializeToType(
-                                    entry.getValue(), resolvedType, context.newInstanceWithErrorPath(childPath));
+                    Object value = readValue(instance.getClass(), propertyName, entry.getValue(), resolvedType,
+                            context.newInstanceWithErrorPath(childPath));
                     try {
                         setter.invoke(instance, value);
                     } catch (IllegalAccessException | InvocationTargetException e) {
@@ -944,9 +943,8 @@ public class NamingStrategyClassMapper {
                 } else if (fields.containsKey(propertyName)) {
                     Field field = fields.get(propertyName);
                     Type resolvedType = resolveType(field.getGenericType(), types);
-                    Object value =
-                            NamingStrategyClassMapper.deserializeToType(
-                                    entry.getValue(), resolvedType, context.newInstanceWithErrorPath(childPath));
+                    Object value = readValue(instance.getClass(), propertyName, entry.getValue(), resolvedType,
+                            context.newInstanceWithErrorPath(childPath));
                     try {
                         field.set(instance, value);
                     } catch (IllegalAccessException e) {
@@ -969,6 +967,23 @@ public class NamingStrategyClassMapper {
             populateDocumentIdProperties(types, context, instance, deserialzedProperties);
 
             return instance;
+        }
+
+        private final ConcurrentMap<String, Optional<ConvertedField>> convertedFields = new ConcurrentHashMap<>();
+
+        /**
+         * Reads a stored value: through the property's {@code @Convert} converter when its field has
+         * one (which wins over the built-in type handling), otherwise as the declared type.
+         */
+        private Object readValue(Class<?> instanceClass, String propertyName, Object stored, Type type,
+                                 NamingStrategyClassMapper.DeserializeContext context) {
+            Optional<ConvertedField> converted = convertedFields.computeIfAbsent(propertyName, name ->
+                    Optional.ofNullable(ConvertedField.findField(instanceClass, name))
+                            .map(field -> ConvertedField.of(instanceClass, field)));
+            if (converted.isPresent()) {
+                return converted.get().fromStored(stored);
+            }
+            return NamingStrategyClassMapper.deserializeToType(stored, type, context);
         }
 
         private boolean isSettersContainsKey(Class<?> aClass, String propertyName) {

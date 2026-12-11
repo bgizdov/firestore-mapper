@@ -2,6 +2,7 @@ package io.github.bgizdov.firestore.mapper.util;
 
 import com.google.cloud.firestore.FieldValue;
 import com.google.cloud.firestore.annotation.Exclude;
+import io.github.bgizdov.firestore.mapper.convert.Converter;
 import io.github.bgizdov.firestore.mapper.entity.CreateTime;
 import io.github.bgizdov.firestore.mapper.entity.Entity;
 import io.github.bgizdov.firestore.mapper.entity.EntityDeclarationException;
@@ -49,6 +50,7 @@ public class BeanMapper<T> {
     private final Map<String, Field> fields;
     private final Set<String> transients;
     private final Map<String, Temporal> temporals;
+    private final Map<String, ConvertedField> converters;
     private final String createTime;
     private final String updateTime;
     private final Map<String, IdReference> idReferences;
@@ -65,6 +67,7 @@ public class BeanMapper<T> {
         this.idReferences = new HashMap<>();
         this.parent = new HashMap<>();
         this.temporals = new HashMap<>();
+        this.converters = new HashMap<>();
         this.transients = new HashSet<>();
         this.namingStrategy = EntityHelper.INSTANCE.getPropertyNamingStrategy();
 
@@ -140,6 +143,11 @@ public class BeanMapper<T> {
                         throw new EntityDeclarationException("Parent is missing either value/collection for field: " + propertyName);
                     }
                     idReferences.put(propertyName, annotation);
+                }
+
+                final ConvertedField convertedField = ConvertedField.of(clazz, declaredField);
+                if (convertedField != null) {
+                    converters.put(propertyName, convertedField);
                 }
 
                 if (declaredField.isAnnotationPresent(Temporal.class) && declaredField.getType() == Date.class) {
@@ -265,7 +273,6 @@ public class BeanMapper<T> {
                 Method getter = getters.get(property);
                 try {
                     propertyValue = getter.invoke(object);
-                    propertyValue = parseTemporalValues(property, propertyValue);
                 } catch (IllegalAccessException | InvocationTargetException e) {
                     throw new RuntimeException(e);
                 }
@@ -277,13 +284,12 @@ public class BeanMapper<T> {
                 }
                 try {
                     propertyValue = field.get(object);
-                    propertyValue = parseTemporalValues(property, propertyValue);
                 } catch (IllegalAccessException e) {
                     throw new RuntimeException(e);
                 }
             }
 
-            Object serializedValue = ClassMapper.serialize(propertyValue);
+            Object serializedValue = toStoredValue(property, propertyValue);
             String fieldName = namingStrategy.translate(property);
             result.put(fieldName, serializedValue);
         }
@@ -296,6 +302,33 @@ public class BeanMapper<T> {
      */
     public String storedName(final String property) {
         return namingStrategy.translate(property);
+    }
+
+    /**
+     * Converts a property value to its stored form: the property's {@code @Convert} converter when
+     * it has one (per element for a list, per value for a map), otherwise the temporal conversion,
+     * then {@link ClassMapper#serialize(Object)}.
+     */
+    public Object toStoredValue(final String property, final Object value) {
+        final ConvertedField converted = converters.get(property);
+        if (converted != null) {
+            return ClassMapper.serialize(converted.toStored(value));
+        }
+        return ClassMapper.serialize(parseTemporalValues(property, value));
+    }
+
+    /**
+     * Converts one value of a map property (a key update such as {@code regional.de = x}); the
+     * property's converter applies to the single value, other properties are only serialized.
+     */
+    public Object toStoredMapValue(final String property, final Object value) {
+        final ConvertedField converted = converters.get(property);
+        return ClassMapper.serialize(converted == null ? value : converted.toStoredElement(value));
+    }
+
+    /** The converter declared with {@code @Convert} on the property, if any. */
+    public Optional<Converter<Object, Object>> converterFor(final String property) {
+        return Optional.ofNullable(converters.get(property)).map(ConvertedField::converter);
     }
 
     public Object parseTemporalValues(final String property, Object propertyValue) {
