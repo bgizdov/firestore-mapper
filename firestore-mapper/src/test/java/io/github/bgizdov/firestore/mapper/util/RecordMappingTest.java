@@ -6,6 +6,7 @@ import io.github.bgizdov.firestore.mapper.entity.EntityDeclarationException;
 import io.github.bgizdov.firestore.mapper.it.entity.Dimensions;
 import io.github.bgizdov.firestore.mapper.it.entity.Money;
 import io.github.bgizdov.firestore.mapper.it.entity.MoneyConverter;
+import io.github.bgizdov.firestore.mapper.metadata.MetadataException;
 import io.github.bgizdov.firestore.mapper.metadata.MetadataProcessor;
 import io.github.bgizdov.firestore.mapper.provider.firestore.EntityHelper;
 import org.junit.jupiter.api.Test;
@@ -66,6 +67,15 @@ class RecordMappingTest {
     }
 
     public record Route(String startCity, int stopCount) {
+    }
+
+    public record Shaped(Runnable action) {
+    }
+
+    public record Generic<T>(T value) {
+    }
+
+    public record Wrapper(Money price) {
     }
 
     @Entity("bad")
@@ -173,6 +183,47 @@ class RecordMappingTest {
         assertTrue(e.getMessage().contains("Strict"), e.getMessage());
         assertTrue(e.getMessage().contains("name"), e.getMessage());
         assertTrue(e.getMessage().contains("name must not be null"), e.getMessage());
+        assertTrue(e.getCause() instanceof IllegalArgumentException, "cause kept: " + e.getCause());
+    }
+
+    private static RuntimeException failToRead(Class<?> type, Map<String, Object> stored) {
+        return assertThrows(RuntimeException.class, () -> RecordMapper.deserialize(stored, type,
+                new NamingStrategyClassMapper.DeserializeContext(NamingStrategyClassMapper.ErrorPath.EMPTY, null)));
+    }
+
+    @Test
+    void interfaceComponentFailsNamingRecordAndComponent() {
+        RuntimeException e = failToRead(Shaped.class, Map.of("action", Map.of("a", 1)));
+
+        assertTrue(e.getMessage().startsWith("Could not deserialize object."), e.getMessage());
+        assertTrue(e.getMessage().contains(Shaped.class.getName()), e.getMessage());
+        assertTrue(e.getMessage().contains("action"), e.getMessage());
+        assertTrue(e.getCause() != null);
+    }
+
+    @Test
+    void typeVariableComponentFailsNamingRecordAndComponent() {
+        RuntimeException e = failToRead(Generic.class, Map.of("value", "x"));
+
+        assertTrue(e.getMessage().startsWith("Could not deserialize object."), e.getMessage());
+        assertTrue(e.getMessage().contains(Generic.class.getName()), e.getMessage());
+        assertTrue(e.getMessage().contains("value"), e.getMessage());
+    }
+
+    @Test
+    void componentOfWrongStoredTypeNamesRecordAndComponent() {
+        RuntimeException e = failToRead(Crate.class, Map.of("label", "c", "inner", "not a map"));
+
+        assertTrue(e.getMessage().contains(Crate.class.getName()), e.getMessage());
+        assertTrue(e.getMessage().contains("inner"), e.getMessage());
+    }
+
+    @Test
+    void scalarForRecordComponentIsDeserializeError() {
+        RuntimeException e = failToRead(Wrapper.class, Map.of("price", 5L));
+
+        assertTrue(e.getMessage().startsWith("Could not deserialize object."), e.getMessage());
+        assertTrue(e.getMessage().contains(Wrapper.class.getName()), e.getMessage());
     }
 
     @Test
@@ -190,5 +241,6 @@ class RecordMappingTest {
                 () -> MetadataProcessor.init("io.github.bgizdov.badmeta"));
 
         assertTrue(e.getMessage().contains("records cannot be entities before 3.0"), e.getMessage());
+        assertTrue(e.getCause() instanceof MetadataException, "cause: " + e.getCause());
     }
 }

@@ -9,10 +9,13 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.RecordComponent;
 import java.lang.reflect.Type;
+import java.lang.reflect.TypeVariable;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.stream.Collectors;
 
 /**
  * Maps records used as nested values: written from the component accessors, read through the
@@ -67,15 +70,19 @@ final class RecordMapper {
                     context.newInstanceWithErrorPath(context.errorPath.child(storedName));
             final Object raw = stored.get(storedName);
             Object value;
-            if (component.converted() != null) {
-                try {
+            try {
+                if (component.converted() != null) {
                     value = component.converted().fromStored(raw);
-                } catch (RuntimeException e) {
-                    throw NamingStrategyClassMapper.deserializeError(
-                            childContext.errorPath, "Converter failed: " + e);
+                } else if (raw != null && component.type() instanceof TypeVariable) {
+                    throw new IllegalArgumentException("component of type variable "
+                            + component.type().getTypeName() + " cannot be read");
+                } else {
+                    value = NamingStrategyClassMapper.deserializeValue(raw, component.type(), childContext);
                 }
-            } else {
-                value = NamingStrategyClassMapper.deserializeValue(raw, component.type(), childContext);
+            } catch (RuntimeException e) {
+                throw NamingStrategyClassMapper.deserializeError(childContext.errorPath,
+                        "Could not read component " + component.name() + " of record " + type.getName()
+                                + ": " + stripPrefix(e.getMessage()), e);
             }
             if (value == null && component.rawType().isPrimitive()) {
                 value = primitiveDefault(component.rawType());
@@ -87,19 +94,21 @@ final class RecordMapper {
         } catch (InvocationTargetException e) {
             throw NamingStrategyClassMapper.deserializeError(context.errorPath,
                     "Could not construct record " + type.getName() + " from components "
-                            + componentNames(info) + ": " + e.getCause());
-        } catch (InstantiationException | IllegalAccessException e) {
+                            + componentNames(info) + ": " + e.getCause(), e.getCause());
+        } catch (InstantiationException | IllegalAccessException | IllegalArgumentException e) {
             throw NamingStrategyClassMapper.deserializeError(context.errorPath,
-                    "Could not construct record " + type.getName() + ": " + e);
+                    "Could not construct record " + type.getName() + " from components "
+                            + componentNames(info) + ": " + e, e);
         }
     }
 
+    private static String stripPrefix(final String message) {
+        final String prefix = "Could not deserialize object. ";
+        return message != null && message.startsWith(prefix) ? message.substring(prefix.length()) : message;
+    }
+
     private static String componentNames(final RecordInfo info) {
-        final StringBuilder names = new StringBuilder("(");
-        for (int i = 0; i < info.components().length; i++) {
-            names.append(i == 0 ? "" : ", ").append(info.components()[i].name());
-        }
-        return names.append(')').toString();
+        return Arrays.stream(info.components()).map(Component::name).collect(Collectors.joining(", ", "(", ")"));
     }
 
     private static RecordInfo info(final Class<?> type) {

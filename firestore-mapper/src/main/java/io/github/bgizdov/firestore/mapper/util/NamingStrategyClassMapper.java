@@ -687,6 +687,13 @@ public class NamingStrategyClassMapper {
     }
 
     static RuntimeException deserializeError(
+            NamingStrategyClassMapper.ErrorPath path, String reason, Throwable cause) {
+        final RuntimeException error = deserializeError(path, reason);
+        error.initCause(cause);
+        return error;
+    }
+
+    static RuntimeException deserializeError(
             NamingStrategyClassMapper.ErrorPath path, String reason) {
         reason = "Could not deserialize object. " + reason;
         if (path.getLength() > 0) {
