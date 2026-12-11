@@ -5,6 +5,7 @@ import com.google.api.core.ApiFuture;
 import com.google.cloud.firestore.*;
 import com.google.common.collect.Lists;
 import io.github.bgizdov.firestore.mapper.PersistenceService;
+import io.github.bgizdov.firestore.mapper.exception.OptimisticLockException;
 import io.github.bgizdov.firestore.mapper.exception.PersistenceException;
 import io.github.bgizdov.firestore.mapper.metadata.*;
 import io.github.bgizdov.firestore.mapper.metadata.SetAttribute.Helper;
@@ -26,6 +27,8 @@ import io.github.bgizdov.firestore.mapper.util.PropertyNamingStrategy;
 
 import java.util.*;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -431,25 +434,63 @@ class PersistenceServiceImpl implements PersistenceService {
 
     @Override
     public <T> T runTransaction(final Function<Transaction, T> transactionConsumer) {
+        // the last attempt, and whether its function returned (so a failure came from the commit)
+        final AtomicReference<TransactionImpl> attempt = new AtomicReference<>();
+        final AtomicBoolean functionReturned = new AtomicBoolean();
         try {
             return firestore
-                    .runTransaction(transaction ->
-                            transactionConsumer.apply(new TransactionImpl(firestore, transaction))).get();
+                    .runTransaction(transaction -> {
+                        functionReturned.set(false);
+                        final TransactionImpl transactionImpl = new TransactionImpl(firestore, transaction);
+                        attempt.set(transactionImpl);
+                        final T result = transactionConsumer.apply(transactionImpl);
+                        functionReturned.set(true);
+                        return result;
+                    }).get();
         } catch (final Exception e) {
-            throw new PersistenceException(e);
+            throw functionReturned.get() ? commitException(e, attempt.get()) : batchFunctionException(e, attempt.get());
         }
     }
 
     @Override
     public List<WriteResult> writeInBatch(final Consumer<WriteBatch> batchConsumer) {
+        final com.google.cloud.firestore.WriteBatch batch = firestore.batch();
+        final WriteBatchImpl writeBatch = new WriteBatchImpl(firestore, batch);
         try {
-            final com.google.cloud.firestore.WriteBatch batch = firestore.batch();
-            final WriteBatchImpl writeBatch = new WriteBatchImpl(firestore, batch);
             batchConsumer.accept(writeBatch);
-            return batch.commit().get();
         } catch (final Exception e) {
-            throw new PersistenceException(e);
+            throw batchFunctionException(e, writeBatch);
         }
+        final List<WriteResult> results;
+        try {
+            results = batch.commit().get();
+        } catch (final Exception e) {
+            throw commitException(e, writeBatch);
+        }
+        writeBatch.applyVersions(results);
+        return results;
+    }
+
+    /**
+     * For a failure of the caller's batch or transaction function: an {@code OptimisticLockException},
+     * or the exception the batch raised for an entity without a version, as is; else today's wrapping.
+     */
+    private static RuntimeException batchFunctionException(final Exception e, final WriteBatchImpl writes) {
+        final Set<Throwable> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (Throwable t = e; t != null && seen.add(t); t = t.getCause()) {
+            if (t instanceof OptimisticLockException || (writes != null && writes.isRejection(t))) {
+                return (RuntimeException) t;
+            }
+        }
+        return new PersistenceException(e);
+    }
+
+    /** For a failed commit: {@code OptimisticLockException} on a conflict of a versioned write, else today's wrapping. */
+    private static PersistenceException commitException(final Exception e, final WriteBatchImpl writes) {
+        if (writes.hasVersionedWrites() && VersionSupport.isConflict(e)) {
+            return VersionSupport.conflict(writes.versionedPaths(), e);
+        }
+        return new PersistenceException(e);
     }
 
     @Override

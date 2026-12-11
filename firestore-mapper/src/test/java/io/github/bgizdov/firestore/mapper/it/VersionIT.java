@@ -25,11 +25,12 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import lombok.Data;
 import org.junit.jupiter.api.Test;
 
 /**
- * Optimistic locking with {@code @Version} in the service. The emulator answers both a stale update
+ * Optimistic locking with {@code @Version} in the service, batches and transactions. The emulator answers both a stale update
  * time and an update of a deleted document with FAILED_PRECONDITION (not NOT_FOUND); both are pinned.
  */
 class VersionIT extends EmulatorTestSupport {
@@ -351,5 +352,240 @@ class VersionIT extends EmulatorTestSupport {
                     .update(Person_.name, "x")))
             .isInstanceOf(PersistenceException.class)
             .isNotInstanceOf(OptimisticLockException.class);
+    }
+
+    @Test
+    void batchSetWithCurrentVersionRefreshesVersion() throws Exception {
+        service.create(account("ann", 10));
+        final Account copy = read();
+        final Instant before = copy.getVersion();
+        copy.setBalance(20L);
+        final Person person = new Person();
+        person.setPersonId("p1");
+        person.setName("ann");
+
+        final List<WriteResult> results = service.writeInBatch(batch -> {
+            batch.set(person);
+            batch.set(copy);
+        });
+
+        assertThat(results).hasSize(2);
+        assertThat(copy.getVersion()).isAfter(before)
+            .isEqualTo(instant(results.get(1).getUpdateTime()))
+            .isEqualTo(instant(storedUpdateTime(PATH)));
+        assertThat(rawDocument(PATH)).containsEntry("balance", 20L).doesNotContainKey("version");
+        assertThat(rawDocument("person/p1")).containsEntry("name", "ann");
+    }
+
+    @Test
+    void batchStaleSetThrowsOptimisticLock() {
+        service.create(account("ann", 10));
+        final Account first = read();
+        final Account second = read();
+        first.setBalance(20L);
+        service.set(first);
+        second.setBalance(99L);
+        final Instant staleVersion = second.getVersion();
+        final Person person = new Person();
+        person.setPersonId("p1");
+        person.setName("ann");
+
+        assertThatThrownBy(() -> service.writeInBatch(batch -> {
+            batch.set(person);
+            batch.set(second);
+        }))
+            .isInstanceOf(OptimisticLockException.class)
+            .hasMessage("Document(s) account/a1 changed or deleted since read")
+            .satisfies(e -> assertThat(status(e)).isEqualTo(StatusCode.Code.FAILED_PRECONDITION));
+        assertThat(rawDocument(PATH)).containsEntry("balance", 20L);
+        assertThat(rawDocument("person/p1")).isNull();
+        assertThat(second.getVersion()).isEqualTo(staleVersion);
+    }
+
+    @Test
+    void batchStaleDeleteThrows() {
+        service.create(account("ann", 10));
+        final Account first = read();
+        final Account second = read();
+        service.set(first);
+
+        assertThatThrownBy(() -> service.writeInBatch(batch -> batch.delete(second)))
+            .isInstanceOf(OptimisticLockException.class)
+            .hasMessageContaining(PATH)
+            .satisfies(e -> assertThat(status(e)).isEqualTo(StatusCode.Code.FAILED_PRECONDITION));
+        assertThat(rawDocument(PATH)).isNotNull();
+
+        service.writeInBatch(batch -> batch.delete(first));
+        assertThat(rawDocument(PATH)).isNull();
+    }
+
+    @Test
+    void batchCreateSetsVersion() throws Exception {
+        final Account account = account("ann", 10);
+        final Person person = new Person();
+        person.setPersonId("p1");
+        person.setName("ann");
+
+        final List<WriteResult> results = service.writeInBatch(batch -> {
+            batch.create(person);
+            batch.create(account);
+        });
+
+        assertThat(account.getVersion()).isEqualTo(instant(results.get(1).getUpdateTime()))
+            .isEqualTo(instant(storedUpdateTime(PATH)));
+        assertThat(rawDocument(PATH)).doesNotContainKey("version");
+        // the version allows a versioned set straight after
+        account.setBalance(20L);
+        service.set(account);
+        assertThat(rawDocument(PATH)).containsEntry("balance", 20L);
+    }
+
+    @Test
+    void batchNullVersionThrowsIllegalStateAndWritesNothing() {
+        service.create(account("ann", 10));
+        final Account noVersion = account("bob", 1);
+        final Person person = new Person();
+        person.setPersonId("p1");
+        person.setName("ann");
+
+        assertThatThrownBy(() -> service.writeInBatch(batch -> {
+            batch.set(person);
+            batch.set(noVersion);
+        }))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("Account account/a1 has no version: read it first, or use create");
+        assertThatThrownBy(() -> service.writeInBatch(batch -> batch.delete(noVersion)))
+            .isInstanceOf(IllegalStateException.class);
+        assertThat(rawDocument(PATH)).containsEntry("owner", "ann");
+        assertThat(rawDocument("person/p1")).isNull();
+    }
+
+    @Test
+    void transactionStaleSetThrowsOptimisticLock() {
+        service.create(account("ann", 10));
+        final Account first = read();
+        final Account second = read();
+        first.setBalance(20L);
+        service.set(first);
+        second.setBalance(99L);
+
+        assertThatThrownBy(() -> service.runTransaction(transaction -> {
+            transaction.set(second);
+            return null;
+        }))
+            .isInstanceOf(OptimisticLockException.class)
+            .hasMessage("Document(s) account/a1 changed or deleted since read")
+            .satisfies(e -> assertThat(status(e)).isEqualTo(StatusCode.Code.FAILED_PRECONDITION));
+        assertThat(rawDocument(PATH)).containsEntry("balance", 20L);
+    }
+
+    @Test
+    void transactionReadThenSetSucceeds() throws Exception {
+        service.create(account("ann", 10));
+        final Instant stored = instant(storedUpdateTime(PATH));
+
+        final Account written = service.runTransaction(transaction -> {
+            final Account account = transaction.findById(collection(Account.class).withId("a1")).orElseThrow();
+            account.setBalance(account.getBalance() + 5);
+            transaction.set(account);
+            return account;
+        });
+
+        assertThat(rawDocument(PATH)).containsEntry("balance", 15L).doesNotContainKey("version");
+        // inside a transaction the version is not refreshed: it stays the one read
+        assertThat(written.getVersion()).isEqualTo(stored);
+        assertThat(read().getVersion()).isAfter(stored);
+    }
+
+    @Test
+    void transactionDeleteWithCurrentVersionSucceeds() {
+        service.create(account("ann", 10));
+        final Account copy = read();
+
+        service.runTransaction(transaction -> {
+            transaction.delete(copy);
+            return null;
+        });
+
+        assertThat(rawDocument(PATH)).isNull();
+    }
+
+    @Test
+    void transactionConflictIsNotRetried() {
+        service.create(account("ann", 10));
+        final Account first = read();
+        final Account second = read();
+        service.set(first);
+        final AtomicInteger invocations = new AtomicInteger();
+
+        assertThatThrownBy(() -> service.runTransaction(transaction -> {
+            invocations.incrementAndGet();
+            transaction.delete(second);
+            return null;
+        }))
+            .isInstanceOf(OptimisticLockException.class)
+            .hasMessageContaining(PATH);
+        assertThat(invocations).hasValue(1);
+        assertThat(rawDocument(PATH)).isNotNull();
+    }
+
+    @Test
+    void optimisticLockFromTransactionFunctionRethrownAsIs() {
+        final OptimisticLockException thrown = new OptimisticLockException("mine", null);
+
+        assertThatThrownBy(() -> service.runTransaction(transaction -> {
+            throw thrown;
+        })).isSameAs(thrown);
+    }
+
+    @Test
+    void transactionNullVersionThrowsIllegalState() {
+        service.create(account("ann", 10));
+        final Account noVersion = account("bob", 1);
+
+        assertThatThrownBy(() -> service.runTransaction(transaction -> {
+            transaction.set(noVersion);
+            return null;
+        }))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("Account account/a1 has no version: read it first, or use create");
+        assertThat(rawDocument(PATH)).containsEntry("owner", "ann");
+    }
+
+    @Test
+    void batchPlainUpdateOnMissingDocStillPersistenceException() {
+        assertThatThrownBy(() -> service.writeInBatch(batch -> batch.update(
+                UpdateAttribute.<Person, String, String>withKeys(Person_.personId, "missing")
+                    .update(Person_.name, "x"))))
+            .isInstanceOf(PersistenceException.class)
+            .isNotInstanceOf(OptimisticLockException.class);
+    }
+
+    @Test
+    void transactionPlainUpdateOnMissingDocStillPersistenceException() {
+        assertThatThrownBy(() -> service.runTransaction(transaction -> {
+            transaction.update(UpdateAttribute.<Person, String, String>withKeys(Person_.personId, "missing")
+                .update(Person_.name, "x"));
+            return null;
+        }))
+            .isInstanceOf(PersistenceException.class)
+            .isNotInstanceOf(OptimisticLockException.class);
+    }
+
+    @Test
+    void userExceptionInTransactionStillWrapped() {
+        final IllegalStateException mine = new IllegalStateException("mine");
+
+        assertThatThrownBy(() -> service.runTransaction(transaction -> {
+            throw mine;
+        }))
+            .isInstanceOf(PersistenceException.class)
+            .isNotInstanceOf(OptimisticLockException.class)
+            .hasRootCause(mine);
+        assertThatThrownBy(() -> service.writeInBatch(batch -> {
+            throw mine;
+        }))
+            .isInstanceOf(PersistenceException.class)
+            .hasRootCause(mine);
     }
 }

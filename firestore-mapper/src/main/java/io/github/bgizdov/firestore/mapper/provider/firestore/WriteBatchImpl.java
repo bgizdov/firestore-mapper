@@ -5,8 +5,10 @@ import com.google.cloud.firestore.DocumentReference;
 import com.google.cloud.firestore.FieldPath;
 import com.google.cloud.firestore.FieldValue;
 import com.google.cloud.firestore.Firestore;
+import com.google.cloud.firestore.Precondition;
 import com.google.cloud.firestore.SetOptions;
 import com.google.cloud.firestore.UpdateBuilder;
+import com.google.cloud.firestore.WriteResult;
 import io.github.bgizdov.firestore.mapper.metadata.AttributeValue;
 import io.github.bgizdov.firestore.mapper.metadata.RemoveAttribute;
 import io.github.bgizdov.firestore.mapper.metadata.SetAttribute;
@@ -17,7 +19,9 @@ import io.github.bgizdov.firestore.mapper.transaction.WriteBatch;
 import io.github.bgizdov.firestore.mapper.util.BeanMapper;
 import io.github.bgizdov.firestore.mapper.util.ClassMapper;
 
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -28,6 +32,14 @@ public class WriteBatchImpl implements WriteBatch {
     private final UpdateBuilder updateBuilder;
     private final EntityHelper entityHelper;
     private final AttributeValueHelper attributeValueHelper;
+    /** Index of the next write in the commit's results. */
+    private int writeCount;
+    /** Versioned entities created or set, by write index: their version is refreshed after commit. */
+    private final Map<Integer, Object> versionedByWrite = new HashMap<>();
+    /** Document paths of the writes made under an update-time precondition. */
+    private final List<String> versionedPaths = new ArrayList<>();
+    /** The exception this batch raised for an entity it could not write with its version, if any. */
+    private RuntimeException rejection;
 
     WriteBatchImpl(final Firestore firestore, final UpdateBuilder updateBuilder) {
         this.firestore = firestore;
@@ -47,6 +59,10 @@ public class WriteBatchImpl implements WriteBatch {
 
         updateBuilder.create(document, beanMapper.serialize(entity));
         entityHelper.setId(entity, document.getId());
+        if (isVersioned(entity)) {
+            versionedByWrite.put(writeCount, entity);
+        }
+        writeCount++;
 
         return entity;
     }
@@ -55,8 +71,22 @@ public class WriteBatchImpl implements WriteBatch {
     public <T> void set(final T entity) {
         final DocumentReference document = getDocumentReference(entity);
         final BeanMapper<T> beanMapper = ClassMapper.getBeanMapper(getBeanClass(entity));
-        entityHelper.setUpdateTime(entity);
-        updateBuilder.set(document, beanMapper.serialize(entity));
+        if (isVersioned(entity)) {
+            final String path = entityHelper.getDocumentPath(entity);
+            final Precondition precondition = precondition(entity, path);
+            entityHelper.setUpdateTime(entity);
+            try {
+                VersionSupport.update(updateBuilder, document, beanMapper.serialize(entity), precondition);
+            } catch (final IllegalStateException e) {
+                throw reject(e);
+            }
+            versionedByWrite.put(writeCount, entity);
+            versionedPaths.add(path);
+        } else {
+            entityHelper.setUpdateTime(entity);
+            updateBuilder.set(document, beanMapper.serialize(entity));
+        }
+        writeCount++;
     }
 
     @Override
@@ -82,6 +112,7 @@ public class WriteBatchImpl implements WriteBatch {
 
         final DocumentReference documentReference = firestore.document(entityHelper.getDocumentPath(keyAttributes));
         updateBuilder.set(documentReference, valueMap, SetOptions.mergeFieldPaths(fieldPaths));
+        writeCount++;
     }
 
     @Override
@@ -96,6 +127,7 @@ public class WriteBatchImpl implements WriteBatch {
         final String documentPath = entityHelper.getDocumentPath(RemoveAttribute.Helper.getKeys(removeAttribute));
         final DocumentReference documentReference = firestore.document(documentPath);
         updateBuilder.set(documentReference, valueMap, SetOptions.mergeFieldPaths(fieldPaths));
+        writeCount++;
     }
 
     @Override
@@ -112,18 +144,64 @@ public class WriteBatchImpl implements WriteBatch {
         final String documentPath = entityHelper.getDocumentPath(UpdateAttribute.Helper.getKeys(updateAttribute));
         final DocumentReference documentReference = firestore.document(documentPath);
         updateBuilder.update(documentReference, valueMap);
+        writeCount++;
     }
 
     @Override
     public void update(final String path, final String field, final Object value) {
         final DocumentReference document = firestore.document(path);
         updateBuilder.update(document, field, value);
+        writeCount++;
     }
 
     @Override
     public <T> void delete(final T entity) {
         final DocumentReference document = getDocumentReference(entity);
-        updateBuilder.delete(document);
+        if (isVersioned(entity)) {
+            final String path = entityHelper.getDocumentPath(entity);
+            updateBuilder.delete(document, precondition(entity, path));
+            versionedPaths.add(path);
+        } else {
+            updateBuilder.delete(document);
+        }
+        writeCount++;
+    }
+
+    /** Whether a write was made under an update-time precondition, so a failed commit may be a conflict. */
+    boolean hasVersionedWrites() {
+        return !versionedPaths.isEmpty();
+    }
+
+    /** The document paths of the writes made under an update-time precondition. */
+    List<String> versionedPaths() {
+        return versionedPaths;
+    }
+
+    /** Whether {@code t} is the exception this batch raised for an entity it could not write with its version. */
+    boolean isRejection(final Throwable t) {
+        return t != null && t == rejection;
+    }
+
+    /** Sets the version of each versioned entity created or set from the commit's write results. */
+    void applyVersions(final List<WriteResult> results) {
+        versionedByWrite.forEach((index, entity) -> entityHelper.setVersion(entity, results.get(index).getUpdateTime()));
+    }
+
+    private boolean isVersioned(final Object entity) {
+        return entityHelper.isVersioned(entity.getClass());
+    }
+
+    private Precondition precondition(final Object entity, final String path) {
+        try {
+            return VersionSupport.precondition(entity, path);
+        } catch (final IllegalStateException e) {
+            throw reject(e);
+        }
+    }
+
+    private RuntimeException reject(final RuntimeException e) {
+        rejection = e;
+        return e;
     }
 
     @SuppressWarnings("unchecked")
