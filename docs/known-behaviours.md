@@ -2,6 +2,13 @@
 
 These are behaviours of 2.2.0 that can surprise you. Most are pinned by a test, so they will not change unnoticed. Where a workaround exists, it is given. Each item links to the page that covers it in detail.
 
+## Upgrading from 2.1.1
+
+- **`Instant` changes shape.** Before 2.2.0 an `Instant` field was written as a map `{epochSecond, nano}`. 2.2.0 writes a Firestore `Timestamp` and reads that. Documents written earlier keep the old shape, so migrate them before reading them into an `Instant` field. See [types and polymorphism](types-and-polymorphism.md#instant).
+- **Records nested in entities are stored as their components.** 2.1.1 stored a record field, list element or map value as an empty map `{}`. 2.2.0 writes its components and reads them back. Documents written by 2.1.1 hold `{}`, which has no components to read. See [types and polymorphism](types-and-polymorphism.md#records).
+- **`BigDecimal` values in `Attribute` filters are sent as doubles.** 2.1.1 passed the `BigDecimal` through, so the filter never matched the stored doubles. 2.2.0 converts it with the same exact-double rule as writes, so it now matches. A value that is not an exact double throws an `EntityDeclarationException` at the `where` call. See [querying](querying.md#conditions).
+- **New abstract methods.** `PersistenceService` gained `find(Projection)`, the four `page` methods, `sum`, `average` and `aggregate`. `Query` gained `project`. A class of your own that implements either interface no longer compiles until it adds them.
+
 ## Reading and paths
 
 - **A prefixed child is stored under its parent's unprefixed path.** With a collection prefix, a child declared with `@Parent(X.class)` is written to `person/p1/fu_employee/e1`: only the child's own collection gets the prefix. `subCollection` reads that same path, as do `QueryBuilder.withKeys(...)` and `collectionGroup`. A child that names its parent by a literal collection, such as `@Parent(collection = "fu_person")`, is written to and read from that literal path, as before. This path may change in 3.0. See [naming and prefix](naming-and-prefix.md#collection-prefix).
@@ -19,7 +26,6 @@ These are behaviours of 2.2.0 that can surprise you. Most are pinned by a test, 
 
 ## Types
 
-- **Upgrading to 2.2.0: `Instant` changes shape.** Before 2.2.0 an `Instant` field was written as a map `{epochSecond, nano}`. 2.2.0 writes a Firestore `Timestamp` and reads that. Documents written earlier keep the old shape, so migrate them before reading them into an `Instant` field. See [types and polymorphism](types-and-polymorphism.md#instant).
 - **`Instant` keeps microseconds.** Firestore stores microseconds, so finer precision is dropped on write.
 - **Records are values, not entities, until 3.0.** A record can be a nested value or a projection result, but `@Entity` on a record is rejected. See [types and polymorphism](types-and-polymorphism.md#records).
 

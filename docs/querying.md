@@ -90,7 +90,7 @@ final List<Person> found = service.find(collection(Person.class).whereEqualTo("n
 
 The `Attribute` form translates the attribute name with the configured property naming strategy. The `String` form does not translate the name. See [naming and prefix](naming-and-prefix.md).
 
-**Converted values.** If the field has [`@Convert`](types-and-polymorphism.md#convert-your-own-converter), the `Attribute` forms of the `where*` methods convert the value (each element for `whereIn`, `whereNotIn` and the array methods) to its stored type. The `String` forms, `where(Filter)`, the `MapAttribute` forms and the cursor values are not converted: pass the stored value there.
+**Converted values.** If the field has [`@Convert`](types-and-polymorphism.md#convert-your-own-converter), the `Attribute` forms of the `where*` methods convert the value (each element for `whereIn`, `whereNotIn` and the array methods) to its stored type. The `String` forms, `where(Filter)`, the `MapAttribute` forms and the cursor values are not converted: pass the stored value there. A `BigDecimal` value in an `Attribute` form is sent as a double, by the exact-double rule of [BigDecimal](types-and-polymorphism.md#bigdecimal); 2.1.1 passed it through unconverted (see [upgrading from 2.1.1](known-behaviours.md#upgrading-from-211)).
 
 ### Map fields
 
