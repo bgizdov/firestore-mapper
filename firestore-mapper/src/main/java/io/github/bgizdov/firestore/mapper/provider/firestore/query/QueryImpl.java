@@ -1,5 +1,6 @@
 package io.github.bgizdov.firestore.mapper.provider.firestore.query;
 
+import static com.google.cloud.firestore.Query.Direction.ASCENDING;
 import static com.google.cloud.firestore.Query.Direction.DESCENDING;
 
 import com.google.cloud.firestore.DocumentSnapshot;
@@ -14,6 +15,7 @@ import io.github.bgizdov.firestore.mapper.util.ClassMapper;
 import io.github.bgizdov.firestore.mapper.util.PropertyNamingStrategy;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -24,6 +26,11 @@ abstract class QueryImpl<T> implements Query<T> {
 
     private final PropertyNamingStrategy namingStrategy;
     private List<Function<com.google.cloud.firestore.Query, com.google.cloud.firestore.Query>> queries;
+    // recorded for pages: every orderBy in call order, whether a limit, offset or cursor was set, and the
+    // stored names of the last select (null when select was never called)
+    private final List<Ordering> orderings = new ArrayList<>();
+    private boolean limitOffsetOrCursor;
+    private List<String> selectedFields;
 
     QueryImpl() {
         this.queries = new ArrayList<>();
@@ -184,6 +191,11 @@ abstract class QueryImpl<T> implements Query<T> {
         return values.stream().map(v -> mapper.toFilterElement(field.getName(), v)).collect(Collectors.toList());
     }
 
+    // a null attribute keeps failing when the query is built, not when orderBy is called
+    private <X> String storedNameOrNull(Attribute<T, X> field) {
+        return field == null ? null : getNameWithStrategy(field);
+    }
+
     private <X> String getNameWithStrategy(Attribute<T, X> field) {
         return namingStrategy.translate(field.getName());
     }
@@ -196,48 +208,56 @@ abstract class QueryImpl<T> implements Query<T> {
 
     @Override
     public Query<T> limit(final int limit) {
+        limitOffsetOrCursor = true;
         queries.add(query -> query.limit(limit));
         return this;
     }
 
     @Override
     public Query<T> endAt(final Object... values) {
+        limitOffsetOrCursor = true;
         queries.add(query -> query.endAt(values));
         return this;
     }
 
     @Override
     public Query<T> endBefore(final Object... values) {
+        limitOffsetOrCursor = true;
         queries.add(query -> query.endBefore(values));
         return this;
     }
 
     @Override
     public Query<T> offset(final int offset) {
+        limitOffsetOrCursor = true;
         queries.add(query -> query.offset(offset));
         return this;
     }
 
     @Override
     public <X> Query<T> orderBy(final Attribute<T, X> attribute) {
+        orderings.add(new Ordering(storedNameOrNull(attribute), ASCENDING));
         queries.add(query -> query.orderBy(getNameWithStrategy(attribute)));
         return this;
     }
 
     @Override
     public <X> Query<T> orderByDesc(final Attribute<T, X> attribute) {
+        orderings.add(new Ordering(storedNameOrNull(attribute), DESCENDING));
         queries.add(query -> query.orderBy(getNameWithStrategy(attribute), DESCENDING));
         return this;
     }
 
     @Override
     public Query<T> orderBy(final String field) {
+        orderings.add(new Ordering(field, ASCENDING));
         queries.add(query -> query.orderBy(field));
         return this;
     }
 
     @Override
     public Query<T> orderByDesc(final String field) {
+        orderings.add(new Ordering(field, DESCENDING));
         queries.add(query -> query.orderBy(field, DESCENDING));
         return this;
     }
@@ -246,30 +266,50 @@ abstract class QueryImpl<T> implements Query<T> {
     @Override
     public final Query<T> select(final Attribute<T, ?>... attributes) {
         final String[] fields = Arrays.stream(attributes).map(this::getNameWithStrategy).toArray(String[]::new);
+        selectedFields = Collections.unmodifiableList(Arrays.asList(fields.clone()));
         queries.add(query -> query.select(fields));
         return this;
     }
 
     @Override
     public Query<T> select(final String... fields) {
+        selectedFields = fields == null ? null : Collections.unmodifiableList(Arrays.asList(fields.clone()));
         queries.add(query -> query.select(fields));
         return this;
     }
 
+    /** Every orderBy call, in call order, with stored field paths. */
+    public List<Ordering> getOrderings() {
+        return List.copyOf(orderings);
+    }
+
+    /** Whether limit, offset, startAt, startAfter, endAt or endBefore was called. */
+    public boolean hasLimitOffsetOrCursor() {
+        return limitOffsetOrCursor;
+    }
+
+    /** Stored names of the fields the last select fetches, or null when select was never called. */
+    public List<String> getSelectedFields() {
+        return selectedFields;
+    }
+
     @Override
     public Query<T> startAfter(final Object... values) {
+        limitOffsetOrCursor = true;
         queries.add(query -> query.startAfter(values));
         return this;
     }
 
     @Override
     public Query<T> startAfter(@Nonnull final DocumentSnapshot snapshot) {
+        limitOffsetOrCursor = true;
         queries.add(query -> query.startAfter(snapshot));
         return this;
     }
 
     @Override
     public Query<T> startAt(final Object... values) {
+        limitOffsetOrCursor = true;
         queries.add(query -> query.startAt(values));
         return this;
     }

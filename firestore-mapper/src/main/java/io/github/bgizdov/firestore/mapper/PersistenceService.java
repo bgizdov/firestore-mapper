@@ -8,6 +8,7 @@ import io.github.bgizdov.firestore.mapper.metadata.SetAttribute;
 import io.github.bgizdov.firestore.mapper.metadata.UpdateAttribute;
 import io.github.bgizdov.firestore.mapper.query.Aggregation;
 import io.github.bgizdov.firestore.mapper.query.AggregationResult;
+import io.github.bgizdov.firestore.mapper.query.Page;
 import io.github.bgizdov.firestore.mapper.query.Projection;
 import io.github.bgizdov.firestore.mapper.query.Query;
 import io.github.bgizdov.firestore.mapper.transaction.Transaction;
@@ -51,6 +52,30 @@ public interface PersistenceService {
 
     /** Runs the projection's query fetching only the selected fields, one record per document. */
     <R> List<R> find(Projection<R> projection);
+
+    /**
+     * The first page of a query. The query needs at least one explicit {@code orderBy} (an inequality filter's
+     * implied ordering does not count) and no limit, offset or cursor; the document id is added as the final
+     * tie-breaker. A {@code select} still applies, with the ordering fields fetched as well.
+     *
+     * @throws IllegalArgumentException if size is below 1 or the query cannot be paged
+     */
+    <T> Page<T> page(Query<T> query, int size);
+
+    /**
+     * The page a token from an earlier page of the same query starts. The token is readable and editable
+     * by clients, but cannot widen the query's results.
+     *
+     * @throws IllegalArgumentException if the token is null, blank, does not decode or holds another ordering,
+     *     or as {@link #page(Query, int)}
+     */
+    <T> Page<T> page(Query<T> query, int size, String pageToken);
+
+    /** The first page of a projection; see {@link #page(Query, int)}. */
+    <R> Page<R> page(Projection<R> projection, int size);
+
+    /** The page of a projection a token starts; see {@link #page(Query, int, String)}. */
+    <R> Page<R> page(Projection<R> projection, int size, String pageToken);
 
     <T> Optional<T> findById(Query<T> queryBuilder);
 

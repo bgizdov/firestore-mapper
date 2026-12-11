@@ -8,10 +8,12 @@ import io.github.bgizdov.firestore.mapper.PersistenceService;
 import io.github.bgizdov.firestore.mapper.exception.PersistenceException;
 import io.github.bgizdov.firestore.mapper.metadata.*;
 import io.github.bgizdov.firestore.mapper.metadata.SetAttribute.Helper;
+import io.github.bgizdov.firestore.mapper.provider.firestore.page.PageRequest;
 import io.github.bgizdov.firestore.mapper.provider.firestore.query.ProjectionImpl;
 import io.github.bgizdov.firestore.mapper.provider.firestore.query.QueryBuilder;
 import io.github.bgizdov.firestore.mapper.query.Aggregation;
 import io.github.bgizdov.firestore.mapper.query.AggregationResult;
+import io.github.bgizdov.firestore.mapper.query.Page;
 import io.github.bgizdov.firestore.mapper.query.Projection;
 import io.github.bgizdov.firestore.mapper.query.Query;
 import io.github.bgizdov.firestore.mapper.transaction.Transaction;
@@ -285,6 +287,41 @@ class PersistenceServiceImpl implements PersistenceService {
         } catch (final Exception e) {
             throw new PersistenceException(e);
         }
+    }
+
+    @Override
+    public <T> Page<T> page(final Query<T> query, final int size) {
+        return pageRequest(query, size).first();
+    }
+
+    @Override
+    public <T> Page<T> page(final Query<T> query, final int size, final String pageToken) {
+        return pageRequest(query, size).resume(pageToken);
+    }
+
+    @Override
+    public <R> Page<R> page(final Projection<R> projection, final int size) {
+        return pageRequest(projection, size).first();
+    }
+
+    @Override
+    public <R> Page<R> page(final Projection<R> projection, final int size, final String pageToken) {
+        return pageRequest(projection, size).resume(pageToken);
+    }
+
+    private <T> PageRequest<T> pageRequest(final Query<T> query, final int size) {
+        final QueryBuilder<T> queryBuilder = (QueryBuilder<T>) query;
+        return new PageRequest<>(firestore, queryBuilder, queryBuilder.getSelectedFields(), document -> {
+            final T object = ClassMapperHelper.toObject(queryBuilder.getResultType(), document);
+            entityHelper.setId(object, document.getId());
+            return object;
+        }, size);
+    }
+
+    private <R> PageRequest<R> pageRequest(final Projection<R> projection, final int size) {
+        final ProjectionImpl<?, R> impl = (ProjectionImpl<?, R>) projection;
+        return new PageRequest<>(firestore, impl.getQuery(), impl.getSelectedFields(),
+                document -> ClassMapperHelper.toObject(impl.getResultType(), document), size);
     }
 
     @Override
