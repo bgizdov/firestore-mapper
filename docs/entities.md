@@ -97,6 +97,12 @@ public class Audit {
 
 `@Temporal` chooses how a date field is stored. `TemporalType.DATE` keeps a `Date` as a day, with the time cut off. `TemporalType.LOCAL_DATE` stores a `LocalDate`. `TemporalType.LOCAL_DATE_TIME` does the same for a `LocalDateTime`. The `Audit` sample above uses the first two.
 
+## `@Version` and `@Convert`
+
+`@Version` on an `Instant` or `Timestamp` field turns on optimistic locking for the entity. The field holds the document's update time. It is never stored. See [writing](writing.md#version-optimistic-locking).
+
+`@Convert(MyConverter.class)` on a field stores it through your own converter. See [types and polymorphism](types-and-polymorphism.md#convert-your-own-converter).
+
 ## `@Transient` and `transient`
 
 A field marked `@Transient` is not stored. A field with the Java `transient` modifier is not stored either. `Audit.note` and `Audit.cache` stay in memory only.

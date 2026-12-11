@@ -1,6 +1,6 @@
 # Querying
 
-Reads go through `PersistenceService` and a query builder. You start a `QueryBuilder` for an entity class, add conditions, and pass it to `find`, `findById`, `findSnapshotById`, `count` or `sum`. The samples use `Person` and `Employee` from [entities](entities.md), which also explains the metadata classes `Person_` and `Employee_` used by the attribute-based methods.
+Reads go through `PersistenceService` and a query builder. You start a `QueryBuilder` for an entity class, add conditions, and pass it to `find`, `findById`, `findSnapshotById`, `count`, `sum`, `aggregate` or `page`. The samples use `Person` and `Employee` from [entities](entities.md), which also explains the metadata classes `Person_` and `Employee_` used by the attribute-based methods.
 
 The `where*`, `orderBy*`, `limit`, `offset`, cursor and `select` calls change the builder and return the same one. `withId`, `withPath`, `subCollection` and `resultType` return a new builder that does not carry the conditions added so far, so call them first. Conditions are applied to the Firestore query in the order you add them.
 
@@ -90,6 +90,8 @@ final List<Person> found = service.find(collection(Person.class).whereEqualTo("n
 
 The `Attribute` form translates the attribute name with the configured property naming strategy. The `String` form does not translate the name. See [naming and prefix](naming-and-prefix.md).
 
+**Converted values.** If the field has [`@Convert`](types-and-polymorphism.md#convert-your-own-converter), the `Attribute` forms of the `where*` methods convert the value (each element for `whereIn`, `whereNotIn` and the array methods) to its stored type. The `String` forms, `where(Filter)`, the `MapAttribute` forms and the cursor values are not converted: pass the stored value there.
+
 ### Map fields
 
 `Employee` has a `@Parent`, so its documents are in sub-collections and the sample uses a collection group (see [sub-collections](sub-collections.md)). For a map field, `whereEqualTo` and `whereNotEqualTo` take the `MapAttribute`, a key and a value. They filter on the field `<field>.<key>`.
@@ -135,7 +137,7 @@ final List<Person> page = service.find(
     collection(Person.class).orderBy(Person_.age).offset(20).limit(10));
 ```
 
-Firestore bills a read for every document that `offset` skips. For paging through a large collection, use a cursor instead.
+Firestore bills a read for every document that `offset` skips. For paging through a large collection, use [pages](#pages) instead.
 
 ## Cursors
 
@@ -187,7 +189,7 @@ The `Attribute` form uses the stored name, so it follows the naming strategy. Th
 final long adults = service.count(collection(Person.class).whereGreaterThan(Person_.age, 30));
 ```
 
-## `sum`
+## `sum` by field name
 
 `sum(query, field)` sums a numeric field over the matching documents. The field is a `String` and is used as it is. The return type is `Object`. For an `Integer` field such as `Person.age` the result is a `Long`.
 
@@ -196,7 +198,60 @@ final long adults = service.count(collection(Person.class).whereGreaterThan(Pers
 final Object totalAge = service.sum(collection(Person.class), "age");
 ```
 
-`count` and `sum` wrap a Firestore failure in a `PersistenceException`.
+`count` and `sum` wrap a Firestore failure in a `PersistenceException`. The typed `sum` below is preferred: it uses the naming strategy.
+
+## Typed aggregations
+
+`sum(query, attribute)` and `average(query, attribute)` take an `Attribute` and use its stored name, so they follow the naming strategy.
+
+```
+final Number total = service.sum(collection(Person.class), Person_.age);
+final Optional<Double> mean = service.average(collection(Person.class), Person_.age);
+```
+
+- `sum` returns a `Long` when every value is an integer, otherwise a `Double`. With no matching documents it is `0`.
+- `average` is `Optional.empty()` when there is nothing to average.
+- An attribute with `@Convert` is rejected with an `IllegalArgumentException`: its stored type need not be numeric. A `BigDecimal` attribute works, on the stored doubles.
+
+`aggregate` runs several aggregations in one request, one to five distinct ones (Firestore's limit), otherwise it throws an `IllegalArgumentException`.
+
+```
+final Aggregation<Person, Long> count = Aggregation.count();
+final Aggregation<Person, Number> sum = Aggregation.sum(Person_.age);
+final Aggregation<Person, Optional<Double>> avg = Aggregation.average(Person_.age);
+final AggregationResult result = service.aggregate(collection(Person.class), count, sum, avg);
+final long n = result.get(count);
+```
+
+## Projections
+
+`query.project(R.class)` reads only some fields, into a record. Each record component must be a stored property of the entity, found by name. `service.find(projection)` returns a `List<R>`.
+
+```
+record PersonSummary(String name, Integer age) {}
+
+final List<PersonSummary> found = service.find(
+    collection(Person.class).orderBy(Person_.age).project(PersonSummary.class));
+```
+
+The query selects exactly the stored names of the components, so a projection replaces any `select` on the query. The query itself is not modified. A component that is the `@Id`, a transient field, the `@Version` or a `@Convert` property is rejected with an `IllegalArgumentException` that names the component and the entity. A projection can also be paged.
+
+## Pages
+
+`page(query, size)` returns a `Page` of the first `size` entities. `page.getItems()` are the entities, `page.hasNext()` tells whether more follow, `page.next()` loads the next page (`NoSuchElementException` when there is none) and `page.nextPageToken()` is a string for the next page, empty on the last page.
+
+```
+Page<Person> page = service.page(collection(Person.class).orderBy(Person_.age), 20);
+// later, for example in the next HTTP request
+Page<Person> next = service.page(collection(Person.class).orderBy(Person_.age), 20, token);
+```
+
+- The query needs an explicit `orderBy`. `limit`, `offset` and the cursors are not allowed on it. Both fail with an `IllegalArgumentException`.
+- The document id is added as a last ordering key, so equal values are never skipped or repeated. Collection-group queries work.
+- If a `select` leaves out an ordering field, it is added to the selection.
+- `hasNext` is known without an extra request. `page(projection, size)` and `page(projection, size, token)` page a projection.
+
+**Page tokens.** A token is URL-safe Base64 without padding. It holds the ordering, the cursor values and the document path. It is not encrypted or signed, so a client can read and edit it. An edited token can only narrow the result: it is bound to the query's ordering and never carries the filters, which always come from your query. A token that cannot be decoded throws `IllegalArgumentException("Invalid page token")`. A token made for another ordering throws `IllegalArgumentException("Page token does not match the query's ordering")`. The messages do not echo the token.
 
 ## Querying with keys
 
