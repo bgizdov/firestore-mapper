@@ -9,6 +9,7 @@ import com.google.firestore.v1.Value;
 import io.github.bgizdov.firestore.mapper.entity.EntityDeclarationException;
 
 import java.lang.reflect.Field;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.math.BigDecimal;
@@ -26,16 +27,6 @@ public class ClassMapper {
         return (BeanMapper<T>) mappers.get(clazz);
     }
 
-    private static Double bigDecimalToDouble(BigDecimal value) {
-        double asDouble = value.doubleValue();
-        if (!Double.isInfinite(asDouble) && !Double.isNaN(asDouble)
-                && BigDecimal.valueOf(asDouble).compareTo(value) == 0) {
-            return asDouble;
-        }
-        throw new EntityDeclarationException(
-                "BigDecimal value " + value.toPlainString() + " cannot be stored exactly as a double");
-    }
-
     @SuppressWarnings("unchecked")
     public static <T> Object serialize(T o) {
         if (o == null) {
@@ -44,7 +35,7 @@ public class ClassMapper {
             if (o instanceof Long || o instanceof Integer || o instanceof Double || o instanceof Float) {
                 return o;
             } else if (o instanceof BigDecimal) {
-                return bigDecimalToDouble((BigDecimal) o);
+                return ConverterRegistry.toStoredBuiltIn(o);
             } else {
                 throw new EntityDeclarationException(
                         String.format(
@@ -94,6 +85,8 @@ public class ClassMapper {
             return DateHelper.toDate((LocalDate) o);
         } else if (o instanceof LocalDateTime) {
             return DateHelper.toDate((LocalDateTime) o);
+        } else if (o instanceof Instant) {
+            return ConverterRegistry.toStoredBuiltIn(o);
         } else if (o instanceof Date
                 || o instanceof Timestamp
                 || o instanceof GeoPoint
@@ -102,6 +95,8 @@ public class ClassMapper {
                 || o instanceof FieldValue
                 || o instanceof Value) {
             return o;
+        } else if (o instanceof Record) {
+            return RecordMapper.serialize((Record) o);
         } else {
             Class<T> clazz = (Class<T>) o.getClass();
             BeanMapper<T> mapper = getBeanMapper(clazz);

@@ -2,6 +2,8 @@ package io.github.bgizdov.firestore.mapper.util;
 
 import com.google.cloud.firestore.FieldValue;
 import com.google.cloud.firestore.annotation.Exclude;
+import io.github.bgizdov.firestore.mapper.convert.Convert;
+import io.github.bgizdov.firestore.mapper.convert.Converter;
 import io.github.bgizdov.firestore.mapper.entity.CreateTime;
 import io.github.bgizdov.firestore.mapper.entity.Entity;
 import io.github.bgizdov.firestore.mapper.entity.EntityDeclarationException;
@@ -13,6 +15,9 @@ import io.github.bgizdov.firestore.mapper.entity.Temporal;
 import io.github.bgizdov.firestore.mapper.entity.TemporalType;
 import io.github.bgizdov.firestore.mapper.entity.Transient;
 import io.github.bgizdov.firestore.mapper.entity.UpdateTime;
+import io.github.bgizdov.firestore.mapper.entity.Version;
+import com.google.cloud.Timestamp;
+import java.time.Instant;
 import io.github.bgizdov.firestore.mapper.provider.firestore.EntityHelper;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -49,8 +54,10 @@ public class BeanMapper<T> {
     private final Map<String, Field> fields;
     private final Set<String> transients;
     private final Map<String, Temporal> temporals;
+    private final Map<String, ConvertedField> converters;
     private final String createTime;
     private final String updateTime;
+    private final String version;
     private final Map<String, IdReference> idReferences;
     private final PropertyNamingStrategy namingStrategy;
 
@@ -58,6 +65,10 @@ public class BeanMapper<T> {
     public BeanMapper(final Class<T> clazz) {
         this.clazz = clazz;
         this.entity = clazz.getAnnotation(Entity.class);
+        if (clazz.isRecord() && entity != null) {
+            throw new EntityDeclarationException(
+                    "Class " + clazz.getName() + " is annotated with @Entity: records cannot be entities before 3.0");
+        }
         this.properties = new HashMap<>();
         this.getters = new HashMap<>();
         this.setters = new HashMap<>();
@@ -65,6 +76,7 @@ public class BeanMapper<T> {
         this.idReferences = new HashMap<>();
         this.parent = new HashMap<>();
         this.temporals = new HashMap<>();
+        this.converters = new HashMap<>();
         this.transients = new HashSet<>();
         this.namingStrategy = EntityHelper.INSTANCE.getPropertyNamingStrategy();
 
@@ -142,6 +154,11 @@ public class BeanMapper<T> {
                     idReferences.put(propertyName, annotation);
                 }
 
+                final ConvertedField convertedField = ConvertedField.of(clazz, declaredField);
+                if (convertedField != null) {
+                    converters.put(propertyName, convertedField);
+                }
+
                 if (declaredField.isAnnotationPresent(Temporal.class) && declaredField.getType() == Date.class) {
                     final Temporal annotation = declaredField.getAnnotation(Temporal.class);
                     temporals.put(propertyName, annotation);
@@ -162,6 +179,7 @@ public class BeanMapper<T> {
         this.id = idProperty;
         this.createTime = createdProperty;
         this.updateTime = updatedProperty;
+        this.version = findVersion(clazz);
 
         Class<? super T> currentClass = clazz;
         do {
@@ -235,6 +253,59 @@ public class BeanMapper<T> {
         return Optional.ofNullable(updateTime);
     }
 
+    /** The Java name of the {@code @Version} property, if the class declares one. */
+    public Optional<String> getVersion() {
+        return Optional.ofNullable(version);
+    }
+
+    /**
+     * Rejects the {@code @Version} property where a stored field is needed, such as a filter, an ordering
+     * or an aggregation: it is never stored, so it would silently match nothing.
+     *
+     * @throws IllegalArgumentException if the property is the {@code @Version} of this class
+     */
+    public void requireNotVersion(final String property) {
+        if (property.equals(version)) {
+            throw new IllegalArgumentException(
+                    property + " is the @Version of " + clazz.getSimpleName() + " and is not stored");
+        }
+    }
+
+    /**
+     * Finds and validates the single {@code @Version} field of the class hierarchy. The field is
+     * registered in {@link #fields} so it can be set even when it has no getter or setter.
+     */
+    private String findVersion(final Class<?> type) {
+        Field found = null;
+        for (Class<?> current = type; current != null && current != Object.class; current = current.getSuperclass()) {
+            for (Field field : current.getDeclaredFields()) {
+                if (Modifier.isStatic(field.getModifiers()) || !field.isAnnotationPresent(Version.class)) {
+                    continue;
+                }
+                final String where = "@Version on field " + field.getName() + " of class " + type.getName();
+                if (found != null) {
+                    throw new EntityDeclarationException(where + ": multiple @Version fields found");
+                }
+                if (field.getType() != Instant.class && field.getType() != Timestamp.class) {
+                    throw new EntityDeclarationException(where + " must be java.time.Instant or com.google.cloud.Timestamp, found "
+                            + field.getType().getName());
+                }
+                for (Class<? extends java.lang.annotation.Annotation> other : java.util.List.of(UpdateTime.class, CreateTime.class, Id.class, Convert.class)) {
+                    if (field.isAnnotationPresent(other)) {
+                        throw new EntityDeclarationException(where + " cannot be combined with @" + other.getSimpleName());
+                    }
+                }
+                found = field;
+            }
+        }
+        if (found == null) {
+            return null;
+        }
+        found.setAccessible(true);
+        fields.putIfAbsent(found.getName(), found);
+        return found.getName();
+    }
+
     private void addProperty(String property) {
         String oldValue = properties.put(property.toLowerCase(Locale.US), property);
         if (oldValue != null && !property.equals(oldValue)) {
@@ -256,7 +327,7 @@ public class BeanMapper<T> {
         Map<String, Object> result = new HashMap<>();
         for (String property : properties.values()) {
 
-            if (transients.contains(property)) {
+            if (transients.contains(property) || property.equals(version)) {
                 continue;
             }
 
@@ -265,7 +336,6 @@ public class BeanMapper<T> {
                 Method getter = getters.get(property);
                 try {
                     propertyValue = getter.invoke(object);
-                    propertyValue = parseTemporalValues(property, propertyValue);
                 } catch (IllegalAccessException | InvocationTargetException e) {
                     throw new RuntimeException(e);
                 }
@@ -277,17 +347,24 @@ public class BeanMapper<T> {
                 }
                 try {
                     propertyValue = field.get(object);
-                    propertyValue = parseTemporalValues(property, propertyValue);
                 } catch (IllegalAccessException e) {
                     throw new RuntimeException(e);
                 }
             }
 
-            Object serializedValue = ClassMapper.serialize(propertyValue);
+            Object serializedValue = toStoredValue(property, propertyValue);
             String fieldName = namingStrategy.translate(property);
             result.put(fieldName, serializedValue);
         }
         return result;
+    }
+
+    /**
+     * Whether {@code property} (a Java name) is a stored property: it exists, is not transient and
+     * is not the {@code @Version} property (metadata, never stored).
+     */
+    public boolean hasProperty(final String property) {
+        return properties.containsValue(property) && !transients.contains(property) && !property.equals(version);
     }
 
     /**
@@ -296,6 +373,53 @@ public class BeanMapper<T> {
      */
     public String storedName(final String property) {
         return namingStrategy.translate(property);
+    }
+
+    /**
+     * Converts a property value to its stored form: the property's {@code @Convert} converter when
+     * it has one (per element for a list, per value for a map), otherwise the temporal conversion,
+     * then {@link ClassMapper#serialize(Object)}.
+     */
+    public Object toStoredValue(final String property, final Object value) {
+        final ConvertedField converted = converters.get(property);
+        if (converted != null) {
+            return ClassMapper.serialize(converted.toStored(value));
+        }
+        return ClassMapper.serialize(parseTemporalValues(property, value));
+    }
+
+    /**
+     * Converts one value of a map property (a key update such as {@code regional.de = x}); the
+     * property's converter applies to the single value, other properties are only serialized.
+     */
+    public Object toStoredMapValue(final String property, final Object value) {
+        final ConvertedField converted = converters.get(property);
+        return ClassMapper.serialize(converted == null ? value : converted.toStoredElement(value));
+    }
+
+    /**
+     * Converts a value used to filter on a property: the property's {@code @Convert} converter when
+     * it has one (applied to the whole value, so a list field gets each element converted),
+     * otherwise the built-in conversion of {@code BigDecimal} and {@code Instant}; any other value
+     * is returned unchanged.
+     */
+    public Object toFilterValue(final String property, final Object value) {
+        final ConvertedField converted = converters.get(property);
+        return converted != null ? converted.toStored(value) : ConverterRegistry.toStoredBuiltIn(value);
+    }
+
+    /**
+     * Converts one value matched against the elements of an array property
+     * ({@code whereArrayContains}): the converter applies to the single element.
+     */
+    public Object toFilterElement(final String property, final Object value) {
+        final ConvertedField converted = converters.get(property);
+        return converted != null ? converted.toStoredElement(value) : ConverterRegistry.toStoredBuiltIn(value);
+    }
+
+    /** The converter declared with {@code @Convert} on the property, if any. */
+    public Optional<Converter<Object, Object>> converterFor(final String property) {
+        return Optional.ofNullable(converters.get(property)).map(ConvertedField::converter);
     }
 
     public Object parseTemporalValues(final String property, Object propertyValue) {

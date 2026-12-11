@@ -1,5 +1,6 @@
 package io.github.bgizdov.firestore.mapper.provider.firestore;
 
+import com.google.cloud.Timestamp;
 import io.github.bgizdov.firestore.mapper.entity.Entity;
 import io.github.bgizdov.firestore.mapper.entity.EntityDeclarationException;
 import io.github.bgizdov.firestore.mapper.metadata.AttributeValue;
@@ -39,6 +40,12 @@ public interface EntityHelper {
     <T> boolean setUpdateTime(T entity, Date date);
 
     Optional<String> getUpdateTimeFieldName(Class<?> type);
+
+    boolean isVersioned(Class<?> type);
+
+    <T> Optional<Timestamp> getVersion(T entity);
+
+    <T> void setVersion(T entity, Timestamp version);
 
     <T> Set<String> getAllRequiredIdFields(Class<T> type);
 

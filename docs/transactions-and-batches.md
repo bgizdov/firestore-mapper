@@ -146,3 +146,12 @@ In a batch or a transaction, `set(entity)` writes the whole entity with no merge
 ## Naming strategies
 
 The attribute-based writes (`set(SetAttribute)`, `update(UpdateAttribute)` and `remove(RemoveAttribute)`) use the stored name the naming strategy gives the field, here as in the service. See [naming and prefix](naming-and-prefix.md#places-that-do-not-use-the-strategy).
+
+## `@Version` in batches and transactions
+
+Versioned entities (see [writing](writing.md#version-optimistic-locking)) follow the same rules in `writeInBatch` and `runTransaction`: `set` is an update of the full map with a precondition on the version, `delete` has the same precondition, `setOverwrite` is not available, and a `null` version throws an `IllegalStateException` straight from your function (not wrapped).
+
+- **Batches** refresh the version of each written entity after the commit.
+- **Transactions** do not refresh it: the SDK gives no per-write result. Read the entity again.
+- A transaction is not retried when a versioned write conflicts. The `OptimisticLockException` reaches the caller.
+- If a commit mixes versioned writes with a plain write whose own precondition fails (for example an `update` of a missing document), the failure is reported as an `OptimisticLockException` that names the versioned paths.

@@ -79,6 +79,13 @@ public interface Query<T> {
 
     Query<T> startAt(Object... values);
 
+    /**
+     * Reads results into the record {@code type}, fetching only its components.
+     *
+     * @throws IllegalArgumentException if a component is not a stored property of the entity
+     */
+    <R extends Record> Projection<R> project(Class<R> type);
+
     Class<T> getResultType();
 
 }

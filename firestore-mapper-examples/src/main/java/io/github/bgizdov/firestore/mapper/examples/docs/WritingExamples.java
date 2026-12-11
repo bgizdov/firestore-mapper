@@ -1,7 +1,11 @@
 package io.github.bgizdov.firestore.mapper.examples.docs;
 
+import static io.github.bgizdov.firestore.mapper.provider.firestore.query.QueryBuilder.collection;
+
 import com.google.cloud.firestore.WriteResult;
 import io.github.bgizdov.firestore.mapper.PersistenceService;
+import io.github.bgizdov.firestore.mapper.exception.OptimisticLockException;
+import io.github.bgizdov.firestore.mapper.examples.entity.Account;
 import io.github.bgizdov.firestore.mapper.examples.entity.Employee;
 import io.github.bgizdov.firestore.mapper.examples.entity.Employee_;
 import io.github.bgizdov.firestore.mapper.examples.entity.Person;
@@ -124,5 +128,17 @@ public class WritingExamples {
         final List<WriteResult> results = service.delete(person);
         // end::delete[]
         return results;
+    }
+
+    public void versionedUpdate(final PersistenceService service) {
+        // tag::version[]
+        final Account account = service.findById(collection(Account.class).withId("a1")).orElseThrow();
+        account.setBalance(account.getBalance() + 10);
+        try {
+            service.set(account);
+        } catch (final OptimisticLockException e) {
+            // somebody else wrote the document: read it again and retry
+        }
+        // end::version[]
     }
 }

@@ -181,3 +181,32 @@ final List<WriteResult> results = service.delete(person);
 ```
 
 The document path comes from the entity, so set its id and, for a sub-collection entity, its parent id.
+
+## `@Version`: optimistic locking
+
+A field with `@Version` (type `Instant` or `Timestamp`) holds the update time of the document. It is filled on every read (`find`, `findById`, queries, pages and transaction reads) and never written to the document. An entity may also have an `@UpdateTime` field on another field; that one is written as before.
+
+For an entity with a version:
+
+- `create` works as usual and sets the version from the write result.
+- `set(entity...)` and `set(entity, attribute)` become an update of the full map that fails if the document changed since it was read. Null fields are written as explicit nulls. An update replaces each top-level field, so a nested map is replaced, not merged as in a plain `set`. The version is refreshed after the write.
+- `set(entity, attribute)` on an attribute that is not stored (for example the version itself) throws an `IllegalArgumentException`.
+- `delete` fails if the document changed or is gone. It does not refresh the version.
+- `setOverwrite` throws an `UnsupportedOperationException`.
+- A `null` version on `set` or `delete` throws an `IllegalStateException`: "`<Class> <path>` has no version: read it first, or use create".
+- If the document changed or was deleted since the read, an `OptimisticLockException` is thrown: "Document(s) `<paths>` changed or deleted since read".
+
+The attribute-only writes (`set(SetAttribute)`, `update(UpdateAttribute)`, `remove` and `updateFields`) carry no entity and stay unconditional.
+
+<!-- snippet: WritingExamples.java#version -->
+```java
+final Account account = service.findById(collection(Account.class).withId("a1")).orElseThrow();
+account.setBalance(account.getBalance() + 10);
+try {
+    service.set(account);
+} catch (final OptimisticLockException e) {
+    // somebody else wrote the document: read it again and retry
+}
+```
+
+See [transactions and batches](transactions-and-batches.md#version-in-batches-and-transactions) for the rules there.

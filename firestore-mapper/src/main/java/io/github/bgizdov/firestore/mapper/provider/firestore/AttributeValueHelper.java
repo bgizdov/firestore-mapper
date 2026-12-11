@@ -123,12 +123,11 @@ public class AttributeValueHelper {
                     throw new IllegalArgumentException("Object keys are not supported in firebase/firestore");
                 }
                 final Map<String, Object> mapField = (Map<String, Object>) result.getOrDefault(storedName, new HashMap<>());
-                mapField.put((String) mapAttributeValue.getKey(), ClassMapper.serialize(mapAttributeValue.getMapValue().getValue()));
+                mapField.put((String) mapAttributeValue.getKey(), beanMapper.toStoredMapValue(propertyName, mapAttributeValue.getMapValue().getValue()));
                 result.put(storedName, mapField);
             } else {
-                // convert the temporal first, then serialize: the same order BeanMapper.serialize uses
-                final Object value = beanMapper.parseTemporalValues(propertyName, attributeValue.getAttributeValue().getValue());
-                result.put(storedName, ClassMapper.serialize(value));
+                // the same conversion BeanMapper.serialize applies
+                result.put(storedName, beanMapper.toStoredValue(propertyName, attributeValue.getAttributeValue().getValue()));
             }
         }
 

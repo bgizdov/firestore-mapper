@@ -1,5 +1,6 @@
 package io.github.bgizdov.firestore.mapper.util;
 
+import io.github.bgizdov.firestore.mapper.entity.EntityDeclarationException;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -114,5 +115,19 @@ class BigDecimalMappingTest {
         assertEquals(Long.valueOf(6), out.get("l"));
         assertEquals(Double.valueOf(7.5), out.get("d"));
         assertEquals(Float.valueOf(8.5f), out.get("f"));
+    }
+
+    @Test
+    void bigDecimalBehaviourUnchanged() {
+        assertEquals(0.1d, ser(money("0.1")).get("amount"));
+        EntityDeclarationException e = assertThrows(EntityDeclarationException.class,
+                () -> ser(money("0.10000000000000000001")));
+        assertEquals("BigDecimal value 0.10000000000000000001 cannot be stored exactly as a double",
+                e.getMessage());
+        for (Object stored : new Object[]{5L, 2.5d, "7.25"}) {
+            Money back = NamingStrategyClassMapper.convertToCustomClass(
+                    Map.of("amount", stored), Money.class, null);
+            assertEquals(0, new BigDecimal(String.valueOf(stored)).compareTo(back.getAmount()));
+        }
     }
 }

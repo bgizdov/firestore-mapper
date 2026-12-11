@@ -8,6 +8,10 @@ import io.github.bgizdov.firestore.mapper.entity.Id;
 import io.github.bgizdov.firestore.mapper.entity.IdReference;
 import io.github.bgizdov.firestore.mapper.entity.Parent;
 import io.github.bgizdov.firestore.mapper.entity.UpdateTime;
+import io.github.bgizdov.firestore.mapper.entity.Version;
+import io.github.bgizdov.firestore.mapper.it.entity.Account;
+import com.google.cloud.Timestamp;
+import java.time.Instant;
 import io.github.bgizdov.firestore.mapper.entity.TestChildClass_;
 import io.github.bgizdov.firestore.mapper.exception.PersistenceException;
 import io.github.bgizdov.firestore.mapper.metadata.MetadataProcessor;
@@ -216,6 +220,56 @@ class EntityHelperImplTest {
         assertThatThrownBy(() -> EntityHelper.INSTANCE.getDocumentPath(keys))
                 .isExactlyInstanceOf(NullPointerException.class)
                 .hasMessage("parent id cannot be null: testId");
+    }
+
+    @Test
+    void setVersionConvertsToInstant() {
+        final Account account = new Account();
+        final Timestamp version = Timestamp.ofTimeSecondsAndNanos(1_700_000_000L, 123_000_000);
+
+        EntityHelper.INSTANCE.setVersion(account, version);
+
+        assertThat(account.getVersion()).isEqualTo(Instant.ofEpochSecond(1_700_000_000L, 123_000_000));
+        assertThat(EntityHelper.INSTANCE.getVersion(account)).contains(version);
+    }
+
+    @Test
+    void setVersionKeepsTimestamp() {
+        final VersionedWithTimestamp entity = new VersionedWithTimestamp();
+        final Timestamp version = Timestamp.ofTimeSecondsAndNanos(5, 6);
+
+        EntityHelper.INSTANCE.setVersion(entity, version);
+
+        assertThat(entity.getVersion()).isEqualTo(version);
+        assertThat(EntityHelper.INSTANCE.getVersion(entity)).contains(version);
+    }
+
+    @Test
+    void getVersionEmptyWhenNull() {
+        assertThat(EntityHelper.INSTANCE.getVersion(new Account())).isEmpty();
+        assertThat(EntityHelper.INSTANCE.getVersion(new EntityObject())).isEmpty();
+    }
+
+    @Test
+    void setVersionOnUnversionedEntityIsIgnored() {
+        final EntityObject entity = new EntityObject();
+        EntityHelper.INSTANCE.setVersion(entity, Timestamp.now());
+        assertThat(entity.getValue()).isNull();
+    }
+
+    @Test
+    void isVersioned() {
+        assertThat(EntityHelper.INSTANCE.isVersioned(Account.class)).isTrue();
+        assertThat(EntityHelper.INSTANCE.isVersioned(EntityObject.class)).isFalse();
+    }
+
+    @Data
+    @Entity("versioned")
+    private static class VersionedWithTimestamp {
+        @Id
+        private String id;
+        @Version
+        private Timestamp version;
     }
 
     @Data

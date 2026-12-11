@@ -5,13 +5,21 @@ import com.google.api.core.ApiFuture;
 import com.google.cloud.firestore.*;
 import com.google.common.collect.Lists;
 import io.github.bgizdov.firestore.mapper.PersistenceService;
+import io.github.bgizdov.firestore.mapper.exception.OptimisticLockException;
 import io.github.bgizdov.firestore.mapper.exception.PersistenceException;
 import io.github.bgizdov.firestore.mapper.metadata.*;
 import io.github.bgizdov.firestore.mapper.metadata.SetAttribute.Helper;
+import io.github.bgizdov.firestore.mapper.provider.firestore.page.PageRequest;
+import io.github.bgizdov.firestore.mapper.provider.firestore.query.ProjectionImpl;
 import io.github.bgizdov.firestore.mapper.provider.firestore.query.QueryBuilder;
+import io.github.bgizdov.firestore.mapper.query.Aggregation;
+import io.github.bgizdov.firestore.mapper.query.AggregationResult;
+import io.github.bgizdov.firestore.mapper.query.Page;
+import io.github.bgizdov.firestore.mapper.query.Projection;
 import io.github.bgizdov.firestore.mapper.query.Query;
 import io.github.bgizdov.firestore.mapper.transaction.Transaction;
 import io.github.bgizdov.firestore.mapper.transaction.WriteBatch;
+import io.github.bgizdov.firestore.mapper.util.AggregationAccess;
 import io.github.bgizdov.firestore.mapper.util.BeanMapper;
 import io.github.bgizdov.firestore.mapper.util.ClassMapper;
 import io.github.bgizdov.firestore.mapper.util.ClassMapperHelper;
@@ -19,6 +27,8 @@ import io.github.bgizdov.firestore.mapper.util.PropertyNamingStrategy;
 
 import java.util.*;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -57,8 +67,11 @@ class PersistenceServiceImpl implements PersistenceService {
             entityHelper.setUpdateTime(entity, date);
 
             final BeanMapper<T> beanMapper = ClassMapper.getBeanMapper(getClass(entity));
-            documentReference.create(beanMapper.serialize(entity)).get();
+            final WriteResult result = documentReference.create(beanMapper.serialize(entity)).get();
             entityHelper.setId(entity, documentReference.getId());
+            if (entityHelper.isVersioned(getClass(entity))) {
+                entityHelper.setVersion(entity, result.getUpdateTime());
+            }
             return entity;
         } catch (InterruptedException | ExecutionException e) {
             throw new PersistenceException(e);
@@ -74,11 +87,17 @@ class PersistenceServiceImpl implements PersistenceService {
     @SafeVarargs
     @Override
     public final <T> List<WriteResult> setOverwrite(final T... entities) {
+        for (T entity : entities) {
+            if (entityHelper.isVersioned(getClass(entity))) {
+                throw new UnsupportedOperationException("setOverwrite cannot check @Version; use set");
+            }
+        }
         return set(null, entities);
     }
 
     private <T> List<WriteResult> set(SetOptions options, final T... entities) {
         final com.google.cloud.firestore.WriteBatch batch = firestore.batch();
+        final Map<T, Precondition> preconditions = preconditions(entities);
 
         for (T entity : entities) {
             final DocumentReference documentReference = getDocumentReference(entity);
@@ -87,7 +106,10 @@ class PersistenceServiceImpl implements PersistenceService {
             entityHelper.setUpdateTime(entity, date);
             setCreateTimeOnUpdate(entity, date);
 
-            if (Objects.isNull(options)) {
+            if (preconditions.containsKey(entity)) {
+                // Versioned: update every top-level field if the document is unchanged since read
+                VersionSupport.update(batch, documentReference, beanMapper.serialize(entity), preconditions.get(entity));
+            } else if (Objects.isNull(options)) {
                 // Overwrite the document
                 batch.set(documentReference, beanMapper.serialize(entity));
             } else {
@@ -97,11 +119,54 @@ class PersistenceServiceImpl implements PersistenceService {
 
         }
 
-        try {
-            return batch.commit().get();
-        } catch (InterruptedException | ExecutionException e) {
-            throw new PersistenceException(e);
+        return commitVersioned(batch, Arrays.asList(entities), preconditions);
+    }
+
+    /**
+     * The update-time precondition of each versioned entity, by identity, checked before anything
+     * is changed or written.
+     */
+    private <T> Map<T, Precondition> preconditions(final T[] entities) {
+        final Map<T, Precondition> preconditions = new IdentityHashMap<>();
+        for (T entity : entities) {
+            if (entityHelper.isVersioned(getClass(entity))) {
+                preconditions.put(entity, VersionSupport.precondition(entity, entityHelper.getDocumentPath(entity)));
+            }
         }
+        return preconditions;
+    }
+
+    /**
+     * Commits the batch. A conflict maps to {@link io.github.bgizdov.firestore.mapper.exception.OptimisticLockException}
+     * only when the batch held a versioned write; after success each versioned entity gets its new version.
+     */
+    private <T> List<WriteResult> commitVersioned(final com.google.cloud.firestore.WriteBatch batch,
+                                                  final List<T> entities, final Map<T, Precondition> preconditions) {
+        final List<WriteResult> results;
+        try {
+            results = batch.commit().get();
+        } catch (InterruptedException | ExecutionException e) {
+            throw writeException(e, entities, preconditions);
+        }
+        for (int i = 0; i < entities.size(); i++) {
+            if (preconditions.containsKey(entities.get(i))) {
+                entityHelper.setVersion(entities.get(i), results.get(i).getUpdateTime());
+            }
+        }
+        return results;
+    }
+
+    /** {@code OptimisticLockException} for a conflict in a commit with versioned writes, else today's wrapping. */
+    private <T> PersistenceException writeException(final Exception e, final List<T> entities,
+                                                    final Map<T, Precondition> preconditions) {
+        if (!preconditions.isEmpty() && VersionSupport.isConflict(e)) {
+            final List<String> paths = entities.stream()
+                    .filter(preconditions::containsKey)
+                    .map(entity -> entityHelper.getDocumentPath(entity))
+                    .collect(Collectors.toList());
+            return VersionSupport.conflict(paths, e);
+        }
+        return new PersistenceException(e);
     }
 
     /**
@@ -124,9 +189,25 @@ class PersistenceServiceImpl implements PersistenceService {
         final BeanMapper<T> beanMapper = ClassMapper.getBeanMapper(getClass(entity));
         // the merge field must match the key beanMapper.serialize writes
         final List<String> fields = Lists.newArrayList(beanMapper.storedName(attribute.getName()));
+        final boolean versioned = entityHelper.isVersioned(getClass(entity));
+        if (versioned && !beanMapper.hasProperty(attribute.getName())) {
+            throw new IllegalArgumentException(attribute.getName() + " is not a stored property of "
+                    + getClass(entity).getSimpleName());
+        }
+        final Precondition precondition = versioned
+                ? VersionSupport.precondition(entity, entityHelper.getDocumentPath(entity)) : null;
         Date date = new Date();
         entityHelper.setUpdateTime(entity, date);
         setCreateTimeOnUpdate(entity, date);
+        if (versioned) {
+            // the same single stored field the merge-field write would write
+            final Map<String, Object> serialized = beanMapper.serialize(entity);
+            final Map<String, Object> data = new HashMap<>();
+            fields.forEach(field -> data.put(field, serialized.get(field)));
+            final com.google.cloud.firestore.WriteBatch batch = firestore.batch();
+            VersionSupport.update(batch, documentReference, data, precondition);
+            return commitVersioned(batch, List.of(entity), Collections.singletonMap(entity, precondition)).get(0);
+        }
         try {
             return documentReference.set(beanMapper.serialize(entity), SetOptions.mergeFields(fields)).get();
         } catch (InterruptedException | ExecutionException e) {
@@ -237,16 +318,21 @@ class PersistenceServiceImpl implements PersistenceService {
     public final <T> List<WriteResult> delete(final T... entities) {
 
         final com.google.cloud.firestore.WriteBatch batch = firestore.batch();
+        final Map<T, Precondition> preconditions = preconditions(entities);
 
         for (T entity : entities) {
             final DocumentReference documentReference = getDocumentReference(entity);
-            batch.delete(documentReference);
+            if (preconditions.containsKey(entity)) {
+                batch.delete(documentReference, preconditions.get(entity));
+            } else {
+                batch.delete(documentReference);
+            }
         }
 
         try {
             return batch.commit().get();
         } catch (InterruptedException | ExecutionException e) {
-            throw new PersistenceException(e);
+            throw writeException(e, Arrays.asList(entities), preconditions);
         }
     }
 
@@ -268,6 +354,53 @@ class PersistenceServiceImpl implements PersistenceService {
         } catch (final Exception e) {
             throw new PersistenceException(e);
         }
+    }
+
+    @Override
+    public <R> List<R> find(final Projection<R> projection) {
+        final ProjectionImpl<?, R> impl = (ProjectionImpl<?, R>) projection;
+        try {
+            return impl.toFirestoreQuery(firestore).get().get().getDocuments().stream()
+                    .map(document -> ClassMapperHelper.toObject(impl.getResultType(), document))
+                    .collect(Collectors.toList());
+        } catch (final Exception e) {
+            throw new PersistenceException(e);
+        }
+    }
+
+    @Override
+    public <T> Page<T> page(final Query<T> query, final int size) {
+        return pageRequest(query, size).first();
+    }
+
+    @Override
+    public <T> Page<T> page(final Query<T> query, final int size, final String pageToken) {
+        return pageRequest(query, size).resume(pageToken);
+    }
+
+    @Override
+    public <R> Page<R> page(final Projection<R> projection, final int size) {
+        return pageRequest(projection, size).first();
+    }
+
+    @Override
+    public <R> Page<R> page(final Projection<R> projection, final int size, final String pageToken) {
+        return pageRequest(projection, size).resume(pageToken);
+    }
+
+    private <T> PageRequest<T> pageRequest(final Query<T> query, final int size) {
+        final QueryBuilder<T> queryBuilder = (QueryBuilder<T>) query;
+        return new PageRequest<>(firestore, queryBuilder, queryBuilder.getSelectedFields(), document -> {
+            final T object = ClassMapperHelper.toObject(queryBuilder.getResultType(), document);
+            entityHelper.setId(object, document.getId());
+            return object;
+        }, size);
+    }
+
+    private <R> PageRequest<R> pageRequest(final Projection<R> projection, final int size) {
+        final ProjectionImpl<?, R> impl = (ProjectionImpl<?, R>) projection;
+        return new PageRequest<>(firestore, impl.getQuery(), impl.getSelectedFields(),
+                document -> ClassMapperHelper.toObject(impl.getResultType(), document), size);
     }
 
     @Override
@@ -301,25 +434,63 @@ class PersistenceServiceImpl implements PersistenceService {
 
     @Override
     public <T> T runTransaction(final Function<Transaction, T> transactionConsumer) {
+        // the last attempt, and whether its function returned (so a failure came from the commit)
+        final AtomicReference<TransactionImpl> attempt = new AtomicReference<>();
+        final AtomicBoolean functionReturned = new AtomicBoolean();
         try {
             return firestore
-                    .runTransaction(transaction ->
-                            transactionConsumer.apply(new TransactionImpl(firestore, transaction))).get();
+                    .runTransaction(transaction -> {
+                        functionReturned.set(false);
+                        final TransactionImpl transactionImpl = new TransactionImpl(firestore, transaction);
+                        attempt.set(transactionImpl);
+                        final T result = transactionConsumer.apply(transactionImpl);
+                        functionReturned.set(true);
+                        return result;
+                    }).get();
         } catch (final Exception e) {
-            throw new PersistenceException(e);
+            throw functionReturned.get() ? commitException(e, attempt.get()) : batchFunctionException(e, attempt.get());
         }
     }
 
     @Override
     public List<WriteResult> writeInBatch(final Consumer<WriteBatch> batchConsumer) {
+        final com.google.cloud.firestore.WriteBatch batch = firestore.batch();
+        final WriteBatchImpl writeBatch = new WriteBatchImpl(firestore, batch);
         try {
-            final com.google.cloud.firestore.WriteBatch batch = firestore.batch();
-            final WriteBatchImpl writeBatch = new WriteBatchImpl(firestore, batch);
             batchConsumer.accept(writeBatch);
-            return batch.commit().get();
         } catch (final Exception e) {
-            throw new PersistenceException(e);
+            throw batchFunctionException(e, writeBatch);
         }
+        final List<WriteResult> results;
+        try {
+            results = batch.commit().get();
+        } catch (final Exception e) {
+            throw commitException(e, writeBatch);
+        }
+        writeBatch.applyVersions(results);
+        return results;
+    }
+
+    /**
+     * For a failure of the caller's batch or transaction function: an {@code OptimisticLockException},
+     * or the exception the batch raised for an entity without a version, as is; else today's wrapping.
+     */
+    private static RuntimeException batchFunctionException(final Exception e, final WriteBatchImpl writes) {
+        final Set<Throwable> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (Throwable t = e; t != null && seen.add(t); t = t.getCause()) {
+            if (t instanceof OptimisticLockException || (writes != null && writes.isRejection(t))) {
+                return (RuntimeException) t;
+            }
+        }
+        return new PersistenceException(e);
+    }
+
+    /** For a failed commit: {@code OptimisticLockException} on a conflict of a versioned write, else today's wrapping. */
+    private static PersistenceException commitException(final Exception e, final WriteBatchImpl writes) {
+        if (writes.hasVersionedWrites() && VersionSupport.isConflict(e)) {
+            return VersionSupport.conflict(writes.versionedPaths(), e);
+        }
+        return new PersistenceException(e);
     }
 
     @Override
@@ -333,11 +504,47 @@ class PersistenceServiceImpl implements PersistenceService {
         }
     }
 
+    @Override
     public <T> Object sum(Query<T> query, String fieldName) {
         try {
             AggregateQuery aggregateQuery = QueryAdapter.toFirebaseQuery(firestore, query).aggregate(AggregateField.sum(fieldName));
             final ApiFuture<AggregateQuerySnapshot> querySnapshot = aggregateQuery.get();
             return querySnapshot.get().get(AggregateField.sum(fieldName));
+        } catch (final Exception e) {
+            throw new PersistenceException(e);
+        }
+    }
+
+    @Override
+    public <T> Number sum(final Query<T> query, final Attribute<T, ? extends Number> attribute) {
+        return aggregate(query, Aggregation.<T>sum(attribute)).get(Aggregation.<T>sum(attribute));
+    }
+
+    @Override
+    public <T> Optional<Double> average(final Query<T> query, final Attribute<T, ? extends Number> attribute) {
+        return aggregate(query, Aggregation.<T>average(attribute)).get(Aggregation.<T>average(attribute));
+    }
+
+    @Override
+    @SafeVarargs
+    public final <T> AggregationResult aggregate(final Query<T> query, final Aggregation<T, ?>... aggregations) {
+        final Set<Aggregation<?, ?>> distinct = new LinkedHashSet<>(Arrays.asList(aggregations));
+        if (distinct.isEmpty() || distinct.size() > 5) {
+            throw new IllegalArgumentException(
+                    "Between 1 and 5 distinct aggregations are required, got " + distinct.size());
+        }
+        final AggregationAccess access = AggregationAccess.Holder.get();
+        try {
+            final AggregateField[] fields = distinct.stream()
+                    .map(access::field).toArray(AggregateField[]::new);
+            final AggregateQuery aggregateQuery = QueryAdapter.toFirebaseQuery(firestore, query)
+                    .aggregate(fields[0], Arrays.copyOfRange(fields, 1, fields.length));
+            final AggregateQuerySnapshot snapshot = aggregateQuery.get().get();
+            final Map<Aggregation<?, ?>, Object> values = new LinkedHashMap<>();
+            for (final Aggregation<?, ?> aggregation : distinct) {
+                values.put(aggregation, access.read(aggregation, snapshot));
+            }
+            return access.result(values);
         } catch (final Exception e) {
             throw new PersistenceException(e);
         }

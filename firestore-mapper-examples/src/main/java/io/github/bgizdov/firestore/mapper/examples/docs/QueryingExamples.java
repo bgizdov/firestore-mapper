@@ -9,8 +9,12 @@ import io.github.bgizdov.firestore.mapper.PersistenceService;
 import io.github.bgizdov.firestore.mapper.examples.entity.Employee;
 import io.github.bgizdov.firestore.mapper.examples.entity.Employee_;
 import io.github.bgizdov.firestore.mapper.examples.entity.Person;
+import io.github.bgizdov.firestore.mapper.examples.entity.PersonSummary;
 import io.github.bgizdov.firestore.mapper.examples.entity.Person_;
 import io.github.bgizdov.firestore.mapper.metadata.AttributeValue;
+import io.github.bgizdov.firestore.mapper.query.Aggregation;
+import io.github.bgizdov.firestore.mapper.query.AggregationResult;
+import io.github.bgizdov.firestore.mapper.query.Page;
 import io.github.bgizdov.firestore.mapper.provider.firestore.query.QueryBuilder;
 import java.util.Arrays;
 import java.util.List;
@@ -156,5 +160,41 @@ public class QueryingExamples {
             collectionGroup(Employee.class).whereGreaterThan(Employee_.salary, 1000));
         // end::collection-group[]
         return wellPaid;
+    }
+
+    public Optional<Double> typedAggregations(final PersistenceService service) {
+        // tag::typed-aggregations[]
+        final Number total = service.sum(collection(Person.class), Person_.age);
+        final Optional<Double> mean = service.average(collection(Person.class), Person_.age);
+        // end::typed-aggregations[]
+        return mean;
+    }
+
+    public long aggregate(final PersistenceService service) {
+        // tag::aggregate[]
+        final Aggregation<Person, Long> count = Aggregation.count();
+        final Aggregation<Person, Number> sum = Aggregation.sum(Person_.age);
+        final Aggregation<Person, Optional<Double>> avg = Aggregation.average(Person_.age);
+        final AggregationResult result = service.aggregate(collection(Person.class), count, sum, avg);
+        final long n = result.get(count);
+        // end::aggregate[]
+        return n;
+    }
+
+    public List<PersonSummary> project(final PersistenceService service) {
+        // tag::project[]
+        final List<PersonSummary> found = service.find(
+            collection(Person.class).orderBy(Person_.age).project(PersonSummary.class));
+        // end::project[]
+        return found;
+    }
+
+    public Page<Person> pages(final PersistenceService service, final String token) {
+        // tag::pages[]
+        final Page<Person> page = service.page(collection(Person.class).orderBy(Person_.age), 20);
+        // later, for example in the next HTTP request
+        final Page<Person> next = service.page(collection(Person.class).orderBy(Person_.age), 20, token);
+        // end::pages[]
+        return next;
     }
 }

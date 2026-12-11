@@ -1,6 +1,13 @@
 # Known behaviours
 
-These are behaviours of 2.1.1 that can surprise you. Most are pinned by a test, so they will not change unnoticed. Where a workaround exists, it is given. Each item links to the page that covers it in detail.
+These are behaviours of 2.2.0 that can surprise you. Most are pinned by a test, so they will not change unnoticed. Where a workaround exists, it is given. Each item links to the page that covers it in detail.
+
+## Upgrading from 2.1.1
+
+- **`Instant` changes shape.** Before 2.2.0 an `Instant` field was written as a map `{epochSecond, nano}`. 2.2.0 writes a Firestore `Timestamp` and reads that. Documents written earlier keep the old shape, so migrate them before reading them into an `Instant` field. See [types and polymorphism](types-and-polymorphism.md#instant).
+- **Records nested in entities are stored as their components.** 2.1.1 stored a record field, list element or map value as an empty map `{}`. 2.2.0 writes its components and reads them back. Documents written by 2.1.1 hold `{}`, which has no components to read. See [types and polymorphism](types-and-polymorphism.md#records).
+- **`BigDecimal` values in `Attribute` filters are sent as doubles.** 2.1.1 passed the `BigDecimal` through, so the filter never matched the stored doubles. 2.2.0 converts it with the same exact-double rule as writes, so it now matches. A value that is not an exact double throws an `EntityDeclarationException` at the `where` call. See [querying](querying.md#conditions).
+- **New abstract methods.** `PersistenceService` gained `find(Projection)`, the four `page` methods, `sum`, `average` and `aggregate`. `Query` gained `project`. A class of your own that implements either interface no longer compiles until it adds them.
 
 ## Reading and paths
 
@@ -16,6 +23,11 @@ These are behaviours of 2.1.1 that can surprise you. Most are pinned by a test, 
 - **`create` with a generated id stores the id field as `null`.** The id is only in the document path and on the returned entity. See [writing](writing.md#create).
 - **`update(UpdateAttribute)` with a map entry or a `ValuePath` replaces the whole top-level field.** To change one key and keep the rest, use `set(SetAttribute)`. See [writing](writing.md#updateupdateattribute).
 - **`updateFields(path, ...)` takes a literal document path.** The collection prefix is not applied, so include it yourself. See [writing](writing.md#updatefields).
+
+## Types
+
+- **`Instant` keeps microseconds.** Firestore stores microseconds, so finer precision is dropped on write.
+- **Records are values, not entities, until 3.0.** A record can be a nested value or a projection result, but `@Entity` on a record is rejected. See [types and polymorphism](types-and-polymorphism.md#records).
 
 ## Setup and declarations
 

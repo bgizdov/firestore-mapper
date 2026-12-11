@@ -16,6 +16,7 @@ import org.apache.http.util.TextUtils;
 
 import java.lang.reflect.*;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
@@ -162,6 +163,8 @@ public class NamingStrategyClassMapper {
             } catch (NoSuchFieldException ex) {
                 return enumName;
             }
+        } else if (o instanceof Instant) {
+            return ConverterRegistry.toStoredBuiltIn(o);
         } else if (o instanceof Date
                 || o instanceof Timestamp
                 || o instanceof GeoPoint
@@ -213,6 +216,11 @@ public class NamingStrategyClassMapper {
         }
     }
 
+    /** Reads a stored value as {@code type}; used by {@link RecordMapper} for record components. */
+    static Object deserializeValue(Object o, Type type, DeserializeContext context) {
+        return deserializeToType(o, type, context);
+    }
+
     @SuppressWarnings("unchecked")
     private static <T> T deserializeToClass(Object o, Class<T> clazz,
                                             NamingStrategyClassMapper.DeserializeContext context) {
@@ -233,6 +241,8 @@ public class NamingStrategyClassMapper {
             return (T) convertLocalDateTime(o, context);
         } else if (Timestamp.class.isAssignableFrom(clazz)) {
             return (T) convertTimestamp(o, context);
+        } else if (Instant.class.isAssignableFrom(clazz)) {
+            return (T) convertInstant(o, context);
         } else if (Blob.class.isAssignableFrom(clazz)) {
             return (T) convertBlob(o, context);
         } else if (GeoPoint.class.isAssignableFrom(clazz)) {
@@ -252,6 +262,8 @@ public class NamingStrategyClassMapper {
             return (T) o;
         } else if (clazz.isEnum()) {
             return deserializeToEnum(o, clazz, context);
+        } else if (clazz.isRecord()) {
+            return RecordMapper.deserialize(expectMap(o, context), clazz, context);
         } else {
             return convertBean(o, clazz, context);
         }
@@ -594,6 +606,20 @@ public class NamingStrategyClassMapper {
         }
     }
 
+    private static Instant convertInstant(Object o,
+                                          NamingStrategyClassMapper.DeserializeContext context) {
+        if (o instanceof Timestamp) {
+            Timestamp timestamp = (Timestamp) o;
+            return Instant.ofEpochSecond(timestamp.getSeconds(), timestamp.getNanos());
+        } else if (o instanceof Date) {
+            return ((Date) o).toInstant();
+        } else {
+            throw deserializeError(
+                    context.errorPath,
+                    "Failed to convert value of type " + o.getClass().getName() + " to Instant");
+        }
+    }
+
     private static Timestamp convertTimestamp(Object o,
                                               NamingStrategyClassMapper.DeserializeContext context) {
         if (o instanceof Timestamp) {
@@ -660,7 +686,14 @@ public class NamingStrategyClassMapper {
         return new IllegalArgumentException(reason);
     }
 
-    private static RuntimeException deserializeError(
+    static RuntimeException deserializeError(
+            NamingStrategyClassMapper.ErrorPath path, String reason, Throwable cause) {
+        final RuntimeException error = deserializeError(path, reason);
+        error.initCause(cause);
+        return error;
+    }
+
+    static RuntimeException deserializeError(
             NamingStrategyClassMapper.ErrorPath path, String reason) {
         reason = "Could not deserialize object. " + reason;
         if (path.getLength() > 0) {
@@ -698,6 +731,9 @@ public class NamingStrategyClassMapper {
         // populated with document ID values during deserialization, and be skipped during
         // serialization.
         private final HashSet<String> documentIdPropertyNames;
+
+        // Converted fields by "<class>.<java field name>"
+        private final ConcurrentMap<String, Optional<ConvertedField>> convertedFields = new ConcurrentHashMap<>();
 
         BeanMapper(Class<T> clazz) {
             this.clazz = clazz;
@@ -901,11 +937,16 @@ public class NamingStrategyClassMapper {
             PropertyNamingStrategy namingStrategy = EntityHelper.INSTANCE.getPropertyNamingStrategy();
             T instance = getInstance(values);
 
+            final String versionProperty = VersionField.nameOf(instance.getClass()).orElse(null);
             HashSet<String> deserialzedProperties = new HashSet<>();
             for (Map.Entry<String, Object> entry : values.entrySet()) {
                 String rawPropertyName = entry.getKey();
                 String propertyName = EntityHelper.INSTANCE.getPropertyNamingStrategy().translate(rawPropertyName);
                 NamingStrategyClassMapper.ErrorPath childPath = context.errorPath.child(propertyName);
+                if (propertyName.equals(versionProperty)) {
+                    // the version is the document's update time, never a stored field: ignore old data
+                    continue;
+                }
                 if (isSettersContainsKey(instance.getClass(), propertyName)) {
                     Method setter = getExistingSetter(instance.getClass(), propertyName);
                     Type[] params = setter.getGenericParameterTypes();
@@ -913,9 +954,8 @@ public class NamingStrategyClassMapper {
                         throw deserializeError(childPath, "Setter does not have exactly one parameter");
                     }
                     Type resolvedType = resolveType(params[0], types);
-                    Object value =
-                            NamingStrategyClassMapper.deserializeToType(
-                                    entry.getValue(), resolvedType, context.newInstanceWithErrorPath(childPath));
+                    Object value = readValue(instance.getClass(), serializedName(setter.getName()), entry.getValue(),
+                            resolvedType, context.newInstanceWithErrorPath(childPath));
                     try {
                         setter.invoke(instance, value);
                     } catch (IllegalAccessException | InvocationTargetException e) {
@@ -925,9 +965,8 @@ public class NamingStrategyClassMapper {
                 } else if (fields.containsKey(propertyName)) {
                     Field field = fields.get(propertyName);
                     Type resolvedType = resolveType(field.getGenericType(), types);
-                    Object value =
-                            NamingStrategyClassMapper.deserializeToType(
-                                    entry.getValue(), resolvedType, context.newInstanceWithErrorPath(childPath));
+                    Object value = readValue(instance.getClass(), field.getName(), entry.getValue(),
+                            resolvedType, context.newInstanceWithErrorPath(childPath));
                     try {
                         field.set(instance, value);
                     } catch (IllegalAccessException e) {
@@ -950,6 +989,27 @@ public class NamingStrategyClassMapper {
             populateDocumentIdProperties(types, context, instance, deserialzedProperties);
 
             return instance;
+        }
+
+        /**
+         * Reads a stored value: through the {@code @Convert} converter of the Java field named
+         * {@code javaName} when it has one (which wins over the built-in type handling), otherwise
+         * as the declared type.
+         */
+        private Object readValue(Class<?> instanceClass, String javaName, Object stored, Type type,
+                                 NamingStrategyClassMapper.DeserializeContext context) {
+            Optional<ConvertedField> converted = convertedFields.computeIfAbsent(
+                    instanceClass.getName() + "." + javaName, key ->
+                            Optional.ofNullable(ConvertedField.findField(instanceClass, javaName))
+                                    .map(field -> ConvertedField.of(instanceClass, field)));
+            if (converted.isEmpty()) {
+                return NamingStrategyClassMapper.deserializeToType(stored, type, context);
+            }
+            try {
+                return converted.get().fromStored(stored);
+            } catch (RuntimeException e) {
+                throw deserializeError(context.errorPath, "Converter failed: " + e, e);
+            }
         }
 
         private boolean isSettersContainsKey(Class<?> aClass, String propertyName) {
@@ -1410,7 +1470,7 @@ public class NamingStrategyClassMapper {
     /**
      * Holds information a deserialization operation needs to complete the job.
      */
-    private static class DeserializeContext {
+    static class DeserializeContext {
 
         /**
          * Current path to the field being deserialized, used for better error messages.

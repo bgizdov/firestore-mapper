@@ -15,6 +15,9 @@ import io.github.bgizdov.firestore.mapper.entity.TemporalClass;
 import io.github.bgizdov.firestore.mapper.entity.TemporalClass_;
 import io.github.bgizdov.firestore.mapper.entity.TestClass;
 import io.github.bgizdov.firestore.mapper.entity.TestClass_;
+import io.github.bgizdov.firestore.mapper.it.entity.Money;
+import io.github.bgizdov.firestore.mapper.it.entity.Product;
+import io.github.bgizdov.firestore.mapper.it.entity.Product_;
 import io.github.bgizdov.firestore.mapper.exception.PersistenceException;
 import io.github.bgizdov.firestore.mapper.metadata.AttributeValue;
 import io.github.bgizdov.firestore.mapper.metadata.MetadataProcessor;
@@ -144,6 +147,20 @@ class AttributeValueHelperTest {
         assertThat(map).containsOnlyKeys("display_name", "some_labels");
         assertThat(map.get("display_name")).isEqualTo("v");
         assertThat(map.get("some_labels")).isEqualTo(Map.of("someKey", "x"));
+    }
+
+    @Test
+    void shouldConvertConvertedAttributeValue() {
+        MetadataProcessor.init("io.github.bgizdov.firestore.mapper.it.entity");
+        final List<AttributeValue<Product, ?>> values = AttributeValue
+                .with(Product_.price, new Money(1234, "EUR"))
+                .with(Product_.regional, "de", new Money(300, "EUR"))
+                .build();
+
+        final Map<String, Object> map = attributeValueHelper.convertToObjectMap(values);
+
+        assertThat(map.get("price")).isEqualTo("EUR:1234");
+        assertThat(map.get("regional")).isEqualTo(Map.of("de", "EUR:300"));
     }
 
     @Test
