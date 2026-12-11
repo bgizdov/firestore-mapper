@@ -16,9 +16,11 @@ import io.github.bgizdov.firestore.mapper.query.Aggregation;
 import io.github.bgizdov.firestore.mapper.query.AggregationResult;
 import io.github.bgizdov.firestore.mapper.query.Page;
 import io.github.bgizdov.firestore.mapper.util.PropertyNamingStrategies;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -59,7 +61,7 @@ class NamingFeaturesIT extends EmulatorTestSupport {
         assertThat(raw).containsOnlyKeys("id", "first_name", "score_value", "box_size");
         assertThat(raw.get("first_name")).isEqualTo("Ann");
         assertThat(raw.get("score_value")).isEqualTo(10L);
-        assertThat((Map<String, Object>) raw.get("box_size"))
+        assertThat(raw.get("box_size")).asInstanceOf(InstanceOfAssertFactories.MAP)
             .containsOnlyKeys("width", "height", "unit")
             .containsEntry("unit", "cm");
     }
@@ -124,7 +126,7 @@ class NamingFeaturesIT extends EmulatorTestSupport {
         final SnakeMetric stale = new SnakeMetric();
         stale.setId("m1");
         stale.setFirstName("Zed");
-        stale.setVersion(java.time.Instant.EPOCH.plusSeconds(1));
+        stale.setVersion(Instant.EPOCH.plusSeconds(1));
         assertThatThrownBy(() -> service.set(stale)).isInstanceOf(OptimisticLockException.class);
     }
 }

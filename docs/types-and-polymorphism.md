@@ -82,14 +82,33 @@ A record is also the result type of a [projection](querying.md#projections).
 
 `@Convert` on a field stores it through a `Converter<J, S>`, where `J` is the Java type and `S` a type Firestore stores natively (`String`, `Long`, `Double`, `Boolean`, `Timestamp`, `Blob`, `GeoPoint`, `DocumentReference`, `Map<String, Object>`, `List<Object>`).
 
-```
+<!-- snippet: MoneyConverter.java#converter -->
+```java
 public class MoneyConverter implements Converter<Money, String> {
-    public String toStored(Money value) { return value.toString(); }
-    public Money fromStored(String stored) { return Money.parse(stored); }
-}
+    public String toStored(final Money value) {
+        return value.toString();
+    }
 
-@Convert(MoneyConverter.class)
-private Money price;
+    public Money fromStored(final String stored) {
+        return Money.parse(stored);
+    }
+}
+```
+
+Put it on the field with `@Convert`:
+
+<!-- snippet: Product.java#product -->
+```java
+@Data
+@Entity("product")
+public class Product {
+
+    @Id
+    private String productId;
+
+    @Convert(MoneyConverter.class)
+    private Money price;
+}
 ```
 
 - `J` must match the field type exactly. On a `List<J>` or a `Map<String, J>` field it matches the element or value type, and the converter runs per element or value.

@@ -155,4 +155,3 @@ Versioned entities (see [writing](writing.md#version-optimistic-locking)) follow
 - **Transactions** do not refresh it: the SDK gives no per-write result. Read the entity again.
 - A transaction is not retried when a versioned write conflicts. The `OptimisticLockException` reaches the caller.
 - If a commit mixes versioned writes with a plain write whose own precondition fails (for example an `update` of a missing document), the failure is reported as an `OptimisticLockException` that names the versioned paths.
-

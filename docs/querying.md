@@ -204,7 +204,8 @@ final Object totalAge = service.sum(collection(Person.class), "age");
 
 `sum(query, attribute)` and `average(query, attribute)` take an `Attribute` and use its stored name, so they follow the naming strategy.
 
-```
+<!-- snippet: QueryingExamples.java#typed-aggregations -->
+```java
 final Number total = service.sum(collection(Person.class), Person_.age);
 final Optional<Double> mean = service.average(collection(Person.class), Person_.age);
 ```
@@ -215,7 +216,8 @@ final Optional<Double> mean = service.average(collection(Person.class), Person_.
 
 `aggregate` runs several aggregations in one request, one to five distinct ones (Firestore's limit), otherwise it throws an `IllegalArgumentException`.
 
-```
+<!-- snippet: QueryingExamples.java#aggregate -->
+```java
 final Aggregation<Person, Long> count = Aggregation.count();
 final Aggregation<Person, Number> sum = Aggregation.sum(Person_.age);
 final Aggregation<Person, Optional<Double>> avg = Aggregation.average(Person_.age);
@@ -225,11 +227,16 @@ final long n = result.get(count);
 
 ## Projections
 
-`query.project(R.class)` reads only some fields, into a record. Each record component must be a stored property of the entity, found by name. `service.find(projection)` returns a `List<R>`.
+`query.project(R.class)` reads only some fields, into a record. Each record component must be a stored property of the entity, found by name. `service.find(projection)` returns a `List<R>`. The record is a plain top-level one:
 
+<!-- snippet: PersonSummary.java#summary -->
+```java
+public record PersonSummary(String name, Integer age) {
+}
 ```
-record PersonSummary(String name, Integer age) {}
 
+<!-- snippet: QueryingExamples.java#project -->
+```java
 final List<PersonSummary> found = service.find(
     collection(Person.class).orderBy(Person_.age).project(PersonSummary.class));
 ```
@@ -238,12 +245,13 @@ The query selects exactly the stored names of the components, so a projection re
 
 ## Pages
 
-`page(query, size)` returns a `Page` of the first `size` entities. `page.getItems()` are the entities, `page.hasNext()` tells whether more follow, `page.next()` loads the next page (`NoSuchElementException` when there is none) and `page.nextPageToken()` is a string for the next page, empty on the last page.
+`page(query, size)` returns a `Page` of the first `size` entities (`size` must be 1 or more). `page.getItems()` are the entities, `page.hasNext()` tells whether more follow, `page.next()` loads the next page (`NoSuchElementException` when there is none) and `page.nextPageToken()` is a string for the next page, empty on the last page.
 
-```
-Page<Person> page = service.page(collection(Person.class).orderBy(Person_.age), 20);
+<!-- snippet: QueryingExamples.java#pages -->
+```java
+final Page<Person> page = service.page(collection(Person.class).orderBy(Person_.age), 20);
 // later, for example in the next HTTP request
-Page<Person> next = service.page(collection(Person.class).orderBy(Person_.age), 20, token);
+final Page<Person> next = service.page(collection(Person.class).orderBy(Person_.age), 20, token);
 ```
 
 - The query needs an explicit `orderBy`. `limit`, `offset` and the cursors are not allowed on it. Both fail with an `IllegalArgumentException`.

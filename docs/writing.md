@@ -198,7 +198,8 @@ For an entity with a version:
 
 The attribute-only writes (`set(SetAttribute)`, `update(UpdateAttribute)`, `remove` and `updateFields`) carry no entity and stay unconditional.
 
-```
+<!-- snippet: WritingExamples.java#version -->
+```java
 final Account account = service.findById(collection(Account.class).withId("a1")).orElseThrow();
 account.setBalance(account.getBalance() + 10);
 try {
