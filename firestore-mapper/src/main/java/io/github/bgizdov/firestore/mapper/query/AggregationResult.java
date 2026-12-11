@@ -1,14 +1,14 @@
 package io.github.bgizdov.firestore.mapper.query;
 
 import java.util.Map;
+import java.util.Objects;
 
 /** The values of the aggregations requested in one {@code PersistenceService.aggregate} call. */
 public final class AggregationResult {
 
     private final Map<Aggregation<?, ?>, Object> values;
 
-    /** Internal: built by the persistence service. Not part of the supported API. */
-    public AggregationResult(final Map<Aggregation<?, ?>, Object> values) {
+    AggregationResult(final Map<Aggregation<?, ?>, Object> values) {
         this.values = Map.copyOf(values);
     }
 
@@ -19,6 +19,7 @@ public final class AggregationResult {
      */
     @SuppressWarnings("unchecked")
     public <R> R get(final Aggregation<?, R> aggregation) {
+        Objects.requireNonNull(aggregation, "aggregation must not be null");
         if (!values.containsKey(aggregation)) {
             throw new IllegalArgumentException("Aggregation was not requested: " + aggregation);
         }

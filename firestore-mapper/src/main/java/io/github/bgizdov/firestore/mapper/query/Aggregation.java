@@ -4,7 +4,10 @@ import com.google.cloud.firestore.AggregateField;
 import com.google.cloud.firestore.AggregateQuerySnapshot;
 import io.github.bgizdov.firestore.mapper.metadata.Attribute;
 import io.github.bgizdov.firestore.mapper.provider.firestore.EntityHelper;
+import io.github.bgizdov.firestore.mapper.util.AggregationAccess;
 import io.github.bgizdov.firestore.mapper.util.ClassMapper;
+
+import java.util.Map;
 
 import java.util.Objects;
 import java.util.Optional;
@@ -20,6 +23,25 @@ import java.util.Optional;
 public final class Aggregation<T, R> {
 
     private enum Kind { COUNT, SUM, AVERAGE }
+
+    static {
+        AggregationAccess.Holder.install(new AggregationAccess() {
+            @Override
+            public AggregateField field(final Aggregation<?, ?> a) {
+                return a.toAggregateField();
+            }
+
+            @Override
+            public Object read(final Aggregation<?, ?> a, final AggregateQuerySnapshot snapshot) {
+                return a.read(snapshot);
+            }
+
+            @Override
+            public AggregationResult result(final Map<Aggregation<?, ?>, Object> values) {
+                return new AggregationResult(values);
+            }
+        });
+    }
 
     private final Kind kind;
     private final Attribute<T, ? extends Number> attribute;
@@ -65,16 +87,13 @@ public final class Aggregation<T, R> {
         return attribute;
     }
 
-    /**
-     * Internal: the stored field name, translated with the configured naming strategy.
-     * Not part of the supported API.
-     */
-    public String storedName() {
+    /** The stored field name, translated with the configured naming strategy. */
+    String storedName() {
         return attribute == null ? null : EntityHelper.INSTANCE.getPropertyNamingStrategy().translate(attribute.getName());
     }
 
-    /** Internal: the Firestore SDK field for this aggregation. Not part of the supported API. */
-    public AggregateField toAggregateField() {
+    /** The Firestore SDK field for this aggregation. */
+    AggregateField toAggregateField() {
         switch (kind) {
             case SUM:
                 return AggregateField.sum(storedName());
@@ -85,8 +104,8 @@ public final class Aggregation<T, R> {
         }
     }
 
-    /** Internal: reads this aggregation's value from an SDK snapshot. Not part of the supported API. */
-    public Object read(final AggregateQuerySnapshot snapshot) {
+    /** Reads this aggregation's value from an SDK snapshot. */
+    Object read(final AggregateQuerySnapshot snapshot) {
         final AggregateField field = toAggregateField();
         switch (kind) {
             case SUM:

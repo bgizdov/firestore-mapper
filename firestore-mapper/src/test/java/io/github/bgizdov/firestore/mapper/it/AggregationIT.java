@@ -87,4 +87,18 @@ class AggregationIT extends EmulatorTestSupport {
         people(20, 30, 40);
         assertThat(service.sum(collection(Person.class), "age")).isEqualTo(90L);
     }
+
+    @Test
+    void countOnlyAggregate() {
+        people(20, 30, 40);
+        final Aggregation<Person, Long> count = Aggregation.count();
+        assertThat(service.aggregate(collection(Person.class), count).get(count)).isEqualTo(3L);
+    }
+
+    @Test
+    void averageOnlyAggregate() {
+        people(20, 30, 40);
+        final Aggregation<Person, Optional<Double>> avg = Aggregation.average(Person_.age);
+        assertThat(service.aggregate(collection(Person.class), avg).get(avg)).isEqualTo(Optional.of(30.0));
+    }
 }

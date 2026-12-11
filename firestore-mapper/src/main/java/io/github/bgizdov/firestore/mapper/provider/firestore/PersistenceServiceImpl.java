@@ -14,6 +14,7 @@ import io.github.bgizdov.firestore.mapper.query.AggregationResult;
 import io.github.bgizdov.firestore.mapper.query.Query;
 import io.github.bgizdov.firestore.mapper.transaction.Transaction;
 import io.github.bgizdov.firestore.mapper.transaction.WriteBatch;
+import io.github.bgizdov.firestore.mapper.util.AggregationAccess;
 import io.github.bgizdov.firestore.mapper.util.BeanMapper;
 import io.github.bgizdov.firestore.mapper.util.ClassMapper;
 import io.github.bgizdov.firestore.mapper.util.ClassMapperHelper;
@@ -364,29 +365,21 @@ class PersistenceServiceImpl implements PersistenceService {
             throw new IllegalArgumentException(
                     "Between 1 and 5 distinct aggregations are required, got " + distinct.size());
         }
+        final AggregationAccess access = AggregationAccess.Holder.get();
         try {
             final AggregateField[] fields = distinct.stream()
-                    .filter(a -> !isCount(a)).map(Aggregation::toAggregateField).toArray(AggregateField[]::new);
-            final com.google.cloud.firestore.Query sdkQuery = QueryAdapter.toFirebaseQuery(firestore, query);
-            final AggregateQuery aggregateQuery = distinct.stream().anyMatch(PersistenceServiceImpl::isCount)
-                    ? sdkQuery.aggregate(AggregateField.count(), fields)
-                    : sdkQuery.aggregate(fields[0], Arrays.copyOfRange(fields, 1, fields.length));
+                    .map(access::field).toArray(AggregateField[]::new);
+            final AggregateQuery aggregateQuery = QueryAdapter.toFirebaseQuery(firestore, query)
+                    .aggregate(fields[0], Arrays.copyOfRange(fields, 1, fields.length));
             final AggregateQuerySnapshot snapshot = aggregateQuery.get().get();
             final Map<Aggregation<?, ?>, Object> values = new LinkedHashMap<>();
             for (final Aggregation<?, ?> aggregation : distinct) {
-                values.put(aggregation, aggregation.read(snapshot));
+                values.put(aggregation, access.read(aggregation, snapshot));
             }
-            return new AggregationResult(values);
-        } catch (final InterruptedException | ExecutionException e) {
-            if (e instanceof InterruptedException) {
-                Thread.currentThread().interrupt();
-            }
+            return access.result(values);
+        } catch (final Exception e) {
             throw new PersistenceException(e);
         }
-    }
-
-    private static boolean isCount(final Aggregation<?, ?> aggregation) {
-        return aggregation.storedName() == null;
     }
 
     @SuppressWarnings("unchecked")

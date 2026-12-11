@@ -96,4 +96,28 @@ class AggregationTest {
         assertThatThrownBy(() -> result.get(Aggregation.average(age))).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> result.get(Aggregation.count())).isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void publicSurfaceIsMinimal() {
+        final var allowed = java.util.Set.of("count", "sum", "average", "equals", "hashCode", "toString");
+        for (final var m : Aggregation.class.getDeclaredMethods()) {
+            if (java.lang.reflect.Modifier.isPublic(m.getModifiers())) {
+                assertThat(allowed).as(m.toString()).contains(m.getName());
+            }
+        }
+        assertThat(AggregationResult.class.getConstructors()).isEmpty();
+        for (final var m : AggregationResult.class.getDeclaredMethods()) {
+            if (java.lang.reflect.Modifier.isPublic(m.getModifiers())) {
+                assertThat(m.getName()).isEqualTo("get");
+            }
+        }
+    }
+
+    @Test
+    void nullAggregationRejectedWithMessage() {
+        final AggregationResult result = new AggregationResult(Map.of());
+        assertThatThrownBy(() -> result.get(null))
+            .isInstanceOf(NullPointerException.class)
+            .hasMessageContaining("aggregation");
+    }
 }
