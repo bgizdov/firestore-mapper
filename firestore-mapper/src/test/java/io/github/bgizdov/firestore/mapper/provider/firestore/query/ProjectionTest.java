@@ -9,11 +9,29 @@ import io.github.bgizdov.firestore.mapper.it.entity.PersonSummary;
 import io.github.bgizdov.firestore.mapper.it.entity.Product;
 import io.github.bgizdov.firestore.mapper.provider.firestore.EntityHelper;
 import io.github.bgizdov.firestore.mapper.util.PropertyNamingStrategies;
+import com.google.cloud.NoCredentials;
+import com.google.cloud.firestore.Firestore;
+import com.google.cloud.firestore.FirestoreOptions;
 import java.util.Date;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 class ProjectionTest {
+
+    record Empty() { }
+
+    record Hidden(String name, String secret) { }
+
+    public static class Thing {
+        private String name;
+        @io.github.bgizdov.firestore.mapper.entity.Transient
+        private String secret;
+
+        public String getName() { return name; }
+        public void setName(final String name) { this.name = name; }
+        public String getSecret() { return secret; }
+        public void setSecret(final String secret) { this.secret = secret; }
+    }
 
     record Unknown(String name, String nickname) { }
 
@@ -67,5 +85,35 @@ class ProjectionTest {
         assertThat(projection.getQuery()).isSameAs(query);
         assertThat(projection.getSelectedFields()).containsExactly("name", "age");
         assertThat(query.getResultType()).isEqualTo(Person.class);
+    }
+
+    @Test
+    void emptyRecordRejected() {
+        assertThatThrownBy(() -> collection(Person.class).project(Empty.class))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("Empty");
+    }
+
+    @Test
+    void transientComponentRejected() {
+        assertThatThrownBy(() -> collection("thing", Thing.class).project(Hidden.class))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Record component 'secret' of Hidden is not a property of Thing");
+    }
+
+    @Test
+    void firestoreQuerySelectsStoredNamesOnTheQuery() throws Exception {
+        final Firestore firestore = FirestoreOptions.newBuilder()
+            .setProjectId("unit").setHost("localhost:1")
+            .setCredentials(NoCredentials.getInstance()).build().getService();
+        try {
+            final ProjectionImpl<Person, PersonSummary> projection = (ProjectionImpl<Person, PersonSummary>)
+                collection(Person.class).whereEqualTo("name", "Ann").project(PersonSummary.class);
+
+            assertThat(projection.toFirestoreQuery(firestore)).isEqualTo(
+                firestore.collection("person").whereEqualTo("name", "Ann").select("name", "age"));
+        } finally {
+            firestore.close();
+        }
     }
 }

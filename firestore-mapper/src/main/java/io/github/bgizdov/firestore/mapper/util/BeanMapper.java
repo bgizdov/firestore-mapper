@@ -300,14 +300,15 @@ public class BeanMapper<T> {
         return result;
     }
 
-    /**
-     * The stored name of a property, translated with the naming strategy this mapper was built
-     * with, the same one {@link #serialize(Object)} uses.
-     */
+    /** Whether {@code property} (a Java name) is a stored property: it exists and is not transient. */
     public boolean hasProperty(final String property) {
         return properties.containsValue(property) && !transients.contains(property);
     }
 
+    /**
+     * The stored name of a property, translated with the naming strategy this mapper was built
+     * with, the same one {@link #serialize(Object)} uses.
+     */
     public String storedName(final String property) {
         return namingStrategy.translate(property);
     }

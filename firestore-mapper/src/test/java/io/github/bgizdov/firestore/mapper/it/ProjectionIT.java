@@ -34,17 +34,9 @@ class ProjectionIT extends EmulatorTestSupport {
     }
 
     @Test
-    void projectionFetchesOnlySelectedFields() {
+    void projectionReadsOnlyComponentsOfDocumentsWithMoreFields() {
+        // the query built by find() selects only name and age (pinned in ProjectionTest)
         person("p1", "Ann", 20);
-
-        final List<java.util.Map<String, Object>> raw = new java.util.ArrayList<>();
-        try {
-            firestore.collection("person").select("name", "age").get().get().getDocuments()
-                .forEach(d -> raw.add(d.getData()));
-        } catch (Exception e) {
-            throw new IllegalStateException(e);
-        }
-        assertThat(raw.get(0)).containsOnlyKeys("name", "age");
 
         assertThat(service.find(collection(Person.class).project(PersonSummary.class)))
             .containsExactly(new PersonSummary("Ann", 20));

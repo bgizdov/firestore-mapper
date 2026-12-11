@@ -1,13 +1,15 @@
 package io.github.bgizdov.firestore.mapper.provider.firestore.query;
 
+import com.google.cloud.firestore.Firestore;
 import io.github.bgizdov.firestore.mapper.provider.firestore.EntityHelper;
+import io.github.bgizdov.firestore.mapper.provider.firestore.QueryAdapter;
 import io.github.bgizdov.firestore.mapper.query.Projection;
+import io.github.bgizdov.firestore.mapper.util.BeanMapper;
+import io.github.bgizdov.firestore.mapper.util.ClassMapper;
 import java.lang.reflect.RecordComponent;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import io.github.bgizdov.firestore.mapper.util.BeanMapper;
-import io.github.bgizdov.firestore.mapper.util.ClassMapper;
 
 /** A query plus the stored names of the fields a record type selects, in component order. */
 public final class ProjectionImpl<T, R> implements Projection<R> {
@@ -18,6 +20,9 @@ public final class ProjectionImpl<T, R> implements Projection<R> {
 
     ProjectionImpl(final QueryBuilder<T> query, final Class<R> resultType) {
         final BeanMapper<T> mapper = ClassMapper.getBeanMapper(query.getResultType());
+        if (resultType.getRecordComponents().length == 0) {
+            throw new IllegalArgumentException("Record " + resultType.getSimpleName() + " has no components to project");
+        }
         final List<String> fields = new ArrayList<>();
         for (final RecordComponent component : resultType.getRecordComponents()) {
             final String name = component.getName();
@@ -31,6 +36,8 @@ public final class ProjectionImpl<T, R> implements Projection<R> {
                     + resultType.getSimpleName() + " maps a property of "
                     + query.getResultType().getSimpleName() + " that has @Convert: projections do not support converted properties");
             }
+            // the naming strategy in force now, as QueryImpl uses for attributes; BeanMapper.storedName
+            // would use the strategy cached when the mapper was first built
             fields.add(EntityHelper.INSTANCE.getPropertyNamingStrategy().translate(name));
         }
         this.query = query;
@@ -41,6 +48,11 @@ public final class ProjectionImpl<T, R> implements Projection<R> {
     /** The query the projection runs; it is not modified by the projection. */
     public QueryBuilder<T> getQuery() {
         return query;
+    }
+
+    /** The Firestore query to run: the wrapped query with only the selected fields fetched. */
+    public com.google.cloud.firestore.Query toFirestoreQuery(final Firestore firestore) {
+        return QueryAdapter.toFirebaseQuery(firestore, query).select(selectedFields.toArray(String[]::new));
     }
 
     @Override
