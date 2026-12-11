@@ -64,8 +64,11 @@ class PersistenceServiceImpl implements PersistenceService {
             entityHelper.setUpdateTime(entity, date);
 
             final BeanMapper<T> beanMapper = ClassMapper.getBeanMapper(getClass(entity));
-            documentReference.create(beanMapper.serialize(entity)).get();
+            final WriteResult result = documentReference.create(beanMapper.serialize(entity)).get();
             entityHelper.setId(entity, documentReference.getId());
+            if (entityHelper.isVersioned(getClass(entity))) {
+                entityHelper.setVersion(entity, result.getUpdateTime());
+            }
             return entity;
         } catch (InterruptedException | ExecutionException e) {
             throw new PersistenceException(e);
@@ -81,11 +84,17 @@ class PersistenceServiceImpl implements PersistenceService {
     @SafeVarargs
     @Override
     public final <T> List<WriteResult> setOverwrite(final T... entities) {
+        for (T entity : entities) {
+            if (entityHelper.isVersioned(getClass(entity))) {
+                throw new UnsupportedOperationException("setOverwrite cannot check @Version; use set");
+            }
+        }
         return set(null, entities);
     }
 
     private <T> List<WriteResult> set(SetOptions options, final T... entities) {
         final com.google.cloud.firestore.WriteBatch batch = firestore.batch();
+        final Map<T, Precondition> preconditions = preconditions(entities);
 
         for (T entity : entities) {
             final DocumentReference documentReference = getDocumentReference(entity);
@@ -94,7 +103,10 @@ class PersistenceServiceImpl implements PersistenceService {
             entityHelper.setUpdateTime(entity, date);
             setCreateTimeOnUpdate(entity, date);
 
-            if (Objects.isNull(options)) {
+            if (preconditions.containsKey(entity)) {
+                // Versioned: update every top-level field if the document is unchanged since read
+                VersionSupport.update(batch, documentReference, beanMapper.serialize(entity), preconditions.get(entity));
+            } else if (Objects.isNull(options)) {
                 // Overwrite the document
                 batch.set(documentReference, beanMapper.serialize(entity));
             } else {
@@ -104,11 +116,54 @@ class PersistenceServiceImpl implements PersistenceService {
 
         }
 
-        try {
-            return batch.commit().get();
-        } catch (InterruptedException | ExecutionException e) {
-            throw new PersistenceException(e);
+        return commitVersioned(batch, Arrays.asList(entities), preconditions);
+    }
+
+    /**
+     * The update-time precondition of each versioned entity, by identity, checked before anything
+     * is changed or written.
+     */
+    private <T> Map<T, Precondition> preconditions(final T[] entities) {
+        final Map<T, Precondition> preconditions = new IdentityHashMap<>();
+        for (T entity : entities) {
+            if (entityHelper.isVersioned(getClass(entity))) {
+                preconditions.put(entity, VersionSupport.precondition(entity, entityHelper.getDocumentPath(entity)));
+            }
         }
+        return preconditions;
+    }
+
+    /**
+     * Commits the batch. A conflict maps to {@link io.github.bgizdov.firestore.mapper.exception.OptimisticLockException}
+     * only when the batch held a versioned write; after success each versioned entity gets its new version.
+     */
+    private <T> List<WriteResult> commitVersioned(final com.google.cloud.firestore.WriteBatch batch,
+                                                  final List<T> entities, final Map<T, Precondition> preconditions) {
+        final List<WriteResult> results;
+        try {
+            results = batch.commit().get();
+        } catch (InterruptedException | ExecutionException e) {
+            throw writeException(e, entities, preconditions);
+        }
+        for (int i = 0; i < entities.size(); i++) {
+            if (preconditions.containsKey(entities.get(i))) {
+                entityHelper.setVersion(entities.get(i), results.get(i).getUpdateTime());
+            }
+        }
+        return results;
+    }
+
+    /** {@code OptimisticLockException} for a conflict in a commit with versioned writes, else today's wrapping. */
+    private <T> PersistenceException writeException(final Exception e, final List<T> entities,
+                                                    final Map<T, Precondition> preconditions) {
+        if (!preconditions.isEmpty() && VersionSupport.isConflict(e)) {
+            final List<String> paths = entities.stream()
+                    .filter(preconditions::containsKey)
+                    .map(entity -> entityHelper.getDocumentPath(entity))
+                    .collect(Collectors.toList());
+            return VersionSupport.conflict(paths, e);
+        }
+        return new PersistenceException(e);
     }
 
     /**
@@ -131,9 +186,21 @@ class PersistenceServiceImpl implements PersistenceService {
         final BeanMapper<T> beanMapper = ClassMapper.getBeanMapper(getClass(entity));
         // the merge field must match the key beanMapper.serialize writes
         final List<String> fields = Lists.newArrayList(beanMapper.storedName(attribute.getName()));
+        final boolean versioned = entityHelper.isVersioned(getClass(entity));
+        final Precondition precondition = versioned
+                ? VersionSupport.precondition(entity, entityHelper.getDocumentPath(entity)) : null;
         Date date = new Date();
         entityHelper.setUpdateTime(entity, date);
         setCreateTimeOnUpdate(entity, date);
+        if (versioned) {
+            // the same single stored field the merge-field write would write
+            final Map<String, Object> serialized = beanMapper.serialize(entity);
+            final Map<String, Object> data = new HashMap<>();
+            fields.forEach(field -> data.put(field, serialized.get(field)));
+            final com.google.cloud.firestore.WriteBatch batch = firestore.batch();
+            VersionSupport.update(batch, documentReference, data, precondition);
+            return commitVersioned(batch, List.of(entity), Collections.singletonMap(entity, precondition)).get(0);
+        }
         try {
             return documentReference.set(beanMapper.serialize(entity), SetOptions.mergeFields(fields)).get();
         } catch (InterruptedException | ExecutionException e) {
@@ -244,16 +311,21 @@ class PersistenceServiceImpl implements PersistenceService {
     public final <T> List<WriteResult> delete(final T... entities) {
 
         final com.google.cloud.firestore.WriteBatch batch = firestore.batch();
+        final Map<T, Precondition> preconditions = preconditions(entities);
 
         for (T entity : entities) {
             final DocumentReference documentReference = getDocumentReference(entity);
-            batch.delete(documentReference);
+            if (preconditions.containsKey(entity)) {
+                batch.delete(documentReference, preconditions.get(entity));
+            } else {
+                batch.delete(documentReference);
+            }
         }
 
         try {
             return batch.commit().get();
         } catch (InterruptedException | ExecutionException e) {
-            throw new PersistenceException(e);
+            throw writeException(e, Arrays.asList(entities), preconditions);
         }
     }
 
