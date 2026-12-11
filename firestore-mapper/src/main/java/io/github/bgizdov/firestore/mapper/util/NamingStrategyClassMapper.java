@@ -718,6 +718,9 @@ public class NamingStrategyClassMapper {
         // serialization.
         private final HashSet<String> documentIdPropertyNames;
 
+        // Converted fields by "<class>.<java field name>"
+        private final ConcurrentMap<String, Optional<ConvertedField>> convertedFields = new ConcurrentHashMap<>();
+
         BeanMapper(Class<T> clazz) {
             this.clazz = clazz;
             throwOnUnknownProperties = clazz.isAnnotationPresent(ThrowOnExtraProperties.class);
@@ -932,8 +935,8 @@ public class NamingStrategyClassMapper {
                         throw deserializeError(childPath, "Setter does not have exactly one parameter");
                     }
                     Type resolvedType = resolveType(params[0], types);
-                    Object value = readValue(instance.getClass(), propertyName, entry.getValue(), resolvedType,
-                            context.newInstanceWithErrorPath(childPath));
+                    Object value = readValue(instance.getClass(), serializedName(setter.getName()), entry.getValue(),
+                            resolvedType, context.newInstanceWithErrorPath(childPath));
                     try {
                         setter.invoke(instance, value);
                     } catch (IllegalAccessException | InvocationTargetException e) {
@@ -943,8 +946,8 @@ public class NamingStrategyClassMapper {
                 } else if (fields.containsKey(propertyName)) {
                     Field field = fields.get(propertyName);
                     Type resolvedType = resolveType(field.getGenericType(), types);
-                    Object value = readValue(instance.getClass(), propertyName, entry.getValue(), resolvedType,
-                            context.newInstanceWithErrorPath(childPath));
+                    Object value = readValue(instance.getClass(), field.getName(), entry.getValue(),
+                            resolvedType, context.newInstanceWithErrorPath(childPath));
                     try {
                         field.set(instance, value);
                     } catch (IllegalAccessException e) {
@@ -969,21 +972,25 @@ public class NamingStrategyClassMapper {
             return instance;
         }
 
-        private final ConcurrentMap<String, Optional<ConvertedField>> convertedFields = new ConcurrentHashMap<>();
-
         /**
-         * Reads a stored value: through the property's {@code @Convert} converter when its field has
-         * one (which wins over the built-in type handling), otherwise as the declared type.
+         * Reads a stored value: through the {@code @Convert} converter of the Java field named
+         * {@code javaName} when it has one (which wins over the built-in type handling), otherwise
+         * as the declared type.
          */
-        private Object readValue(Class<?> instanceClass, String propertyName, Object stored, Type type,
+        private Object readValue(Class<?> instanceClass, String javaName, Object stored, Type type,
                                  NamingStrategyClassMapper.DeserializeContext context) {
-            Optional<ConvertedField> converted = convertedFields.computeIfAbsent(propertyName, name ->
-                    Optional.ofNullable(ConvertedField.findField(instanceClass, name))
-                            .map(field -> ConvertedField.of(instanceClass, field)));
-            if (converted.isPresent()) {
-                return converted.get().fromStored(stored);
+            Optional<ConvertedField> converted = convertedFields.computeIfAbsent(
+                    instanceClass.getName() + "." + javaName, key ->
+                            Optional.ofNullable(ConvertedField.findField(instanceClass, javaName))
+                                    .map(field -> ConvertedField.of(instanceClass, field)));
+            if (converted.isEmpty()) {
+                return NamingStrategyClassMapper.deserializeToType(stored, type, context);
             }
-            return NamingStrategyClassMapper.deserializeToType(stored, type, context);
+            try {
+                return converted.get().fromStored(stored);
+            } catch (RuntimeException e) {
+                throw deserializeError(context.errorPath, "Converter failed: " + e);
+            }
         }
 
         private boolean isSettersContainsKey(Class<?> aClass, String propertyName) {

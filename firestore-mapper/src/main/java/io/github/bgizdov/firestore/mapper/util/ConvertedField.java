@@ -9,7 +9,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -108,7 +108,7 @@ final class ConvertedField {
                 }
                 return list;
             case MAP:
-                final Map<Object, Object> map = new HashMap<>();
+                final Map<Object, Object> map = new LinkedHashMap<>();
                 for (Map.Entry<?, ?> entry : ((Map<?, ?>) value).entrySet()) {
                     map.put(entry.getKey(), toStoredElement(entry.getValue()));
                 }
@@ -142,7 +142,7 @@ final class ConvertedField {
                 if (!(stored instanceof Map)) {
                     throw new IllegalArgumentException("Expected a map but found " + stored.getClass().getName());
                 }
-                final Map<Object, Object> map = new HashMap<>();
+                final Map<Object, Object> map = new LinkedHashMap<>();
                 for (Map.Entry<?, ?> entry : ((Map<?, ?>) stored).entrySet()) {
                     map.put(entry.getKey(), entry.getValue() == null ? null : converter.fromStored(entry.getValue()));
                 }

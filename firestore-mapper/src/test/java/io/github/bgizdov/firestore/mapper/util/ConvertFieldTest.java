@@ -7,6 +7,8 @@ import io.github.bgizdov.firestore.mapper.entity.Temporal;
 import io.github.bgizdov.firestore.mapper.entity.TemporalType;
 import io.github.bgizdov.firestore.mapper.it.entity.Money;
 import io.github.bgizdov.firestore.mapper.it.entity.MoneyConverter;
+import com.google.cloud.firestore.annotation.PropertyName;
+import io.github.bgizdov.firestore.mapper.provider.firestore.EntityHelper;
 import org.junit.jupiter.api.Test;
 
 import java.util.Date;
@@ -134,6 +136,44 @@ class ConvertFieldTest {
         }
     }
 
+    public static class SnakePriced {
+        @Convert(MoneyConverter.class)
+        private Money displayPrice;
+        @Convert(MoneyConverter.class)
+        private List<Money> priceHistory;
+
+        public Money getDisplayPrice() {
+            return displayPrice;
+        }
+
+        public void setDisplayPrice(Money displayPrice) {
+            this.displayPrice = displayPrice;
+        }
+
+        public List<Money> getPriceHistory() {
+            return priceHistory;
+        }
+
+        public void setPriceHistory(List<Money> priceHistory) {
+            this.priceHistory = priceHistory;
+        }
+    }
+
+    public static class Renamed {
+        @Convert(MoneyConverter.class)
+        private Money price;
+
+        @PropertyName("cost")
+        public Money getPrice() {
+            return price;
+        }
+
+        @PropertyName("cost")
+        public void setPrice(Money price) {
+            this.price = price;
+        }
+    }
+
     @SuppressWarnings("unchecked")
     private static Map<String, Object> ser(Object o) {
         return (Map<String, Object>) ClassMapper.serialize(o);
@@ -222,5 +262,40 @@ class ConvertFieldTest {
                 () -> ClassMapper.getBeanMapper(WrongElement.class));
         assertTrue(e.getMessage().contains(WrongElement.class.getName()), e.getMessage());
         assertTrue(e.getMessage().contains("prices"), e.getMessage());
+    }
+
+    @Test
+    void convertedFieldRoundTripsUnderSnakeCase() {
+        EntityHelper.INSTANCE.setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE);
+        try {
+            SnakePriced snake = new SnakePriced();
+            snake.setDisplayPrice(new Money(1234, "EUR"));
+            snake.setPriceHistory(List.of(new Money(1, "USD")));
+
+            Map<String, Object> map = ser(snake);
+            assertEquals("EUR:1234", map.get("display_price"));
+            assertEquals(List.of("USD:1"), map.get("price_history"));
+
+            SnakePriced read = NamingStrategyClassMapper.convertToCustomClass(map, SnakePriced.class, null);
+            assertEquals(new Money(1234, "EUR"), read.getDisplayPrice());
+            assertEquals(List.of(new Money(1, "USD")), read.getPriceHistory());
+        } finally {
+            EntityHelper.INSTANCE.setPropertyNamingStrategy(null);
+        }
+    }
+
+    @Test
+    void convertedFieldIsReadThroughPropertyName() {
+        Renamed read = NamingStrategyClassMapper.convertToCustomClass(Map.of("cost", "EUR:5"), Renamed.class, null);
+
+        assertEquals(new Money(5, "EUR"), read.getPrice());
+    }
+
+    @Test
+    void wrongStoredTypeFailsAsDeserializeError() {
+        RuntimeException e = assertThrows(RuntimeException.class,
+                () -> NamingStrategyClassMapper.convertToCustomClass(Map.of("price", 5L), Priced.class, null));
+        assertTrue(e.getMessage().startsWith("Could not deserialize object."), e.getMessage());
+        assertTrue(e.getMessage().contains("price"), e.getMessage());
     }
 }
