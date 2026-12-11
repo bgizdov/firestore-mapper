@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -297,5 +298,6 @@ class ConvertFieldTest {
                 () -> NamingStrategyClassMapper.convertToCustomClass(Map.of("price", 5L), Priced.class, null));
         assertTrue(e.getMessage().startsWith("Could not deserialize object."), e.getMessage());
         assertTrue(e.getMessage().contains("price"), e.getMessage());
+        assertInstanceOf(ClassCastException.class, e.getCause());
     }
 }

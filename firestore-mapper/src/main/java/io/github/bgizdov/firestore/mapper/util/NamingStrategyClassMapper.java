@@ -1008,7 +1008,7 @@ public class NamingStrategyClassMapper {
             try {
                 return converted.get().fromStored(stored);
             } catch (RuntimeException e) {
-                throw deserializeError(context.errorPath, "Converter failed: " + e);
+                throw deserializeError(context.errorPath, "Converter failed: " + e, e);
             }
         }
 
