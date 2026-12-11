@@ -8,7 +8,7 @@ A JPA-style object mapper for Google Cloud Firestore. You annotate plain Java cl
 <dependency>
     <groupId>io.github.bgizdov</groupId>
     <artifactId>firestore-mapper</artifactId>
-    <version>2.1.1</version>
+    <version>2.2.0</version>
 </dependency>
 ```
 

@@ -13,7 +13,7 @@ This page takes you from an empty project to one saved and one loaded document.
 <dependency>
     <groupId>io.github.bgizdov</groupId>
     <artifactId>firestore-mapper</artifactId>
-    <version>2.1.1</version>
+    <version>2.2.0</version>
 </dependency>
 ```
 
