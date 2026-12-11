@@ -43,6 +43,10 @@ public final class MetadataProcessor {
                 }
 
                 final Class<?> referencedClass = metadata.value();
+                if (referencedClass.isRecord()) {
+                    throw new MetadataException("@Metadata target is a record: records cannot be entities before 3.0, class: "
+                            + referencedClass.getName());
+                }
                 final Map<String, Field> allFields = Arrays.stream(referencedClass.getDeclaredFields())
                         .collect(CustomCollectors.toMap(Field::getName, Function.identity()));
 

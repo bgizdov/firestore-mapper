@@ -95,6 +95,8 @@ public class ClassMapper {
                 || o instanceof FieldValue
                 || o instanceof Value) {
             return o;
+        } else if (o instanceof Record) {
+            return RecordMapper.serialize((Record) o);
         } else {
             Class<T> clazz = (Class<T>) o.getClass();
             BeanMapper<T> mapper = getBeanMapper(clazz);

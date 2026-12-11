@@ -60,6 +60,10 @@ public class BeanMapper<T> {
     public BeanMapper(final Class<T> clazz) {
         this.clazz = clazz;
         this.entity = clazz.getAnnotation(Entity.class);
+        if (clazz.isRecord() && entity != null) {
+            throw new EntityDeclarationException(
+                    "Class " + clazz.getName() + " is annotated with @Entity: records cannot be entities before 3.0");
+        }
         this.properties = new HashMap<>();
         this.getters = new HashMap<>();
         this.setters = new HashMap<>();

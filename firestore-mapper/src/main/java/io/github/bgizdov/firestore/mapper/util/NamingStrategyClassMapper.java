@@ -216,6 +216,11 @@ public class NamingStrategyClassMapper {
         }
     }
 
+    /** Reads a stored value as {@code type}; used by {@link RecordMapper} for record components. */
+    static Object deserializeValue(Object o, Type type, DeserializeContext context) {
+        return deserializeToType(o, type, context);
+    }
+
     @SuppressWarnings("unchecked")
     private static <T> T deserializeToClass(Object o, Class<T> clazz,
                                             NamingStrategyClassMapper.DeserializeContext context) {
@@ -257,6 +262,8 @@ public class NamingStrategyClassMapper {
             return (T) o;
         } else if (clazz.isEnum()) {
             return deserializeToEnum(o, clazz, context);
+        } else if (clazz.isRecord()) {
+            return RecordMapper.deserialize(expectMap(o, context), clazz, context);
         } else {
             return convertBean(o, clazz, context);
         }
@@ -679,7 +686,7 @@ public class NamingStrategyClassMapper {
         return new IllegalArgumentException(reason);
     }
 
-    private static RuntimeException deserializeError(
+    static RuntimeException deserializeError(
             NamingStrategyClassMapper.ErrorPath path, String reason) {
         reason = "Could not deserialize object. " + reason;
         if (path.getLength() > 0) {
@@ -1451,7 +1458,7 @@ public class NamingStrategyClassMapper {
     /**
      * Holds information a deserialization operation needs to complete the job.
      */
-    private static class DeserializeContext {
+    static class DeserializeContext {
 
         /**
          * Current path to the field being deserialized, used for better error messages.
