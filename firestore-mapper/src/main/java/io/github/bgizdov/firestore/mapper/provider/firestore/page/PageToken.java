@@ -77,13 +77,21 @@ record PageToken(List<Ordering> orderings, List<Object> values, DocumentReferenc
     /**
      * Decodes a token for a query with the given ordering.
      *
-     * @throws IllegalArgumentException if the token does not decode, or holds another ordering;
+     * @throws IllegalArgumentException if the token does not decode, holds another ordering, or a document id
+     *     ordering's value is not the token's document;
      *     the message never includes the token
      */
     static PageToken decode(final String token, final List<Ordering> expected, final Firestore firestore) {
         final PageToken decoded = read(token, firestore);
         if (!decoded.orderings().equals(expected)) {
             throw new IllegalArgumentException("Page token does not match the query's ordering");
+        }
+        // a document id ordering's value is the token's own document, never another value or type
+        for (int i = 0; i < expected.size(); i++) {
+            if (PageRequest.isDocumentId(expected.get(i)) && !(decoded.values().get(i) instanceof DocumentReference reference
+                    && reference.getPath().equals(decoded.document().getPath()))) {
+                throw new IllegalArgumentException(INVALID);
+            }
         }
         return decoded;
     }

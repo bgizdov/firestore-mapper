@@ -256,8 +256,11 @@ final Page<Person> next = service.page(collection(Person.class).orderBy(Person_.
 
 - The query needs an explicit `orderBy`. `limit`, `offset` and the cursors are not allowed on it. Both fail with an `IllegalArgumentException`.
 - The document id is added as a last ordering key, so equal values are never skipped or repeated. Collection-group queries work.
+- You can order by the document id yourself with `orderBy("__name__")` or `orderByDesc("__name__")`. Then no extra key is added. Firestore allows no ordering after the document id.
 - If a `select` leaves out an ordering field, it is added to the selection.
+- The query is built when you call `page`. Changing the `QueryBuilder` afterwards does not change `next()`.
 - `hasNext` is known without an extra request. `page(projection, size)` and `page(projection, size, token)` page a projection.
+- Reading a page fails with a `PersistenceException`, as `find` does. That includes a document that cannot be mapped and an ordering field whose stored value is a map or a list, which a token cannot hold; the message names the field. The checks on the query, the size and the token above throw `IllegalArgumentException` before anything is read.
 
 **Page tokens.** A token is URL-safe Base64 without padding. It holds the ordering, the cursor values and the document path. It is not encrypted or signed, so a client can read and edit it. An edited token can only narrow the result: it is bound to the query's ordering and never carries the filters, which always come from your query. A token that cannot be decoded throws `IllegalArgumentException("Invalid page token")`. A token made for another ordering throws `IllegalArgumentException("Page token does not match the query's ordering")`. The messages do not echo the token.
 

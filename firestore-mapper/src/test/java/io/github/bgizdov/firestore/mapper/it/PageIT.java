@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.bgizdov.firestore.mapper.PersistenceService;
+import io.github.bgizdov.firestore.mapper.exception.PersistenceException;
 import io.github.bgizdov.firestore.mapper.it.entity.Employee;
 import io.github.bgizdov.firestore.mapper.it.entity.Employee_;
 import io.github.bgizdov.firestore.mapper.it.entity.Person;
@@ -15,7 +16,9 @@ import io.github.bgizdov.firestore.mapper.query.Page;
 import io.github.bgizdov.firestore.mapper.query.Query;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -183,5 +186,53 @@ class PageIT extends EmulatorTestSupport {
 
         // equal salaries tie-break on the full document path: person/p1/... before person/p2/...
         assertThat(ids).containsExactly("e4", "e1", "e5", "e2", "e3");
+    }
+
+    @Test
+    void builderChangedAfterPageKeepsTheOriginalQuery() {
+        final Query<Person> query = byAge();
+        final Page<Person> first = service.page(query, 3);
+        query.whereEqualTo(Person_.age, 30).orderBy(Person_.name);
+
+        assertThat(ids(first.next())).containsExactly("p4", "p5", "p6");
+    }
+
+    @Test
+    void pagesByDocumentIdAscendingAndDescending() {
+        assertThat(walk(() -> collection(Person.class).orderBy("__name__"), 3))
+            .containsExactly(List.of("p1", "p2", "p3"), List.of("p4", "p5", "p6"), List.of("p7"));
+        // the emulator rejects a descending scan of the whole key range, so the descending walk has a filter
+        assertThat(walk(() -> collection(Person.class).whereArrayContains("tags", "t").orderByDesc("__name__"), 3))
+            .containsExactly(List.of("p7", "p6", "p5"), List.of("p4", "p3", "p2"), List.of("p1"));
+        // next() as well as tokens
+        final Page<Person> first = service.page(
+            collection(Person.class).whereArrayContains("tags", "t").orderByDesc("__name__"), 4);
+        assertThat(ids(first.next())).containsExactly("p3", "p2", "p1");
+    }
+
+    private List<List<String>> walk(final Supplier<Query<Person>> query, final int size) {
+        final List<List<String>> pages = new ArrayList<>();
+        Page<Person> page = service.page(query.get(), size);
+        pages.add(ids(page));
+        while (page.hasNext()) {
+            page = service.page(query.get(), size, page.nextPageToken().orElseThrow());
+            pages.add(ids(page));
+        }
+        return pages;
+    }
+
+    @Test
+    void mappingFailureIsPersistenceException() throws Exception {
+        firestore.document("person/p0").set(Map.of("name", "name-p0", "age", "not a number")).get();
+
+        assertThatThrownBy(() -> service.page(collection(Person.class).orderBy(Person_.name), 3))
+            .isInstanceOf(PersistenceException.class);
+    }
+
+    @Test
+    void listOrderingValueIsPersistenceException() {
+        assertThatThrownBy(() -> service.page(collection(Person.class).orderBy(Person_.tags), 3))
+            .isInstanceOf(PersistenceException.class)
+            .hasMessageContaining("'tags'");
     }
 }

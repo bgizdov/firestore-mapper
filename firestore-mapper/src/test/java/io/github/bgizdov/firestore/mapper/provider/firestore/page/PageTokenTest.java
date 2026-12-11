@@ -157,6 +157,23 @@ class PageTokenTest {
     }
 
     @Test
+    void documentIdValueMustBeTheDocument() {
+        final List<Ordering> byId = List.of(new Ordering("__name__", ASCENDING));
+        final String valid = new PageToken(byId, List.of(firestore.document("person/p3")),
+            firestore.document("person/p3")).encode();
+        assertThat(PageToken.decode(valid, byId, firestore).values())
+            .containsExactly(firestore.document("person/p3"));
+
+        for (final Object smuggled : Arrays.asList("p9", 9L, null, firestore.document("person/p9"))) {
+            final String token = new PageToken(byId, Arrays.asList(smuggled), firestore.document("person/p3")).encode();
+            assertThatThrownBy(() -> PageToken.decode(token, byId, firestore))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Invalid page token")
+                .hasNoCause();
+        }
+    }
+
+    @Test
     void messageNeverContainsToken() {
         final String valid = ageToken().encode();
         for (final String token : List.of(valid, valid.substring(0, valid.length() - 3), "garbage-token", "Q")) {

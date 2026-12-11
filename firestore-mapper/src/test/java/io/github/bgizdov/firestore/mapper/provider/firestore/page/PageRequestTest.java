@@ -8,13 +8,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.google.cloud.NoCredentials;
+import com.google.cloud.firestore.DocumentReference;
 import com.google.cloud.firestore.FieldPath;
 import com.google.cloud.firestore.Firestore;
 import com.google.cloud.firestore.FirestoreOptions;
+import io.github.bgizdov.firestore.mapper.exception.PersistenceException;
 import io.github.bgizdov.firestore.mapper.it.entity.Employee;
 import io.github.bgizdov.firestore.mapper.it.entity.Person;
 import io.github.bgizdov.firestore.mapper.it.entity.PersonSummary;
 import io.github.bgizdov.firestore.mapper.it.entity.Person_;
+import io.github.bgizdov.firestore.mapper.metadata.Attribute;
 import io.github.bgizdov.firestore.mapper.metadata.MetadataProcessor;
 import io.github.bgizdov.firestore.mapper.provider.firestore.EntityHelper;
 import io.github.bgizdov.firestore.mapper.provider.firestore.query.Ordering;
@@ -96,16 +99,17 @@ class PageRequestTest {
 
     @Test
     void mapCursorValueRejected() {
+        final DocumentReference doc = firestore.document("person/p1");
         final List<Ordering> orderings = List.of(new Ordering("age", ASCENDING), new Ordering("address", ASCENDING));
         final Map<String, Object> stored = Map.of("age", 3L, "address", Map.of("city", "Sofia"));
 
-        assertThatThrownBy(() -> PageRequest.cursorValues(orderings, stored::get))
-            .isInstanceOf(IllegalArgumentException.class)
+        assertThatThrownBy(() -> PageRequest.cursorValues(orderings, stored::get, doc))
+            .isInstanceOf(PersistenceException.class)
             .hasMessageContaining("'address'")
             .hasMessageContaining("Map");
         assertThatThrownBy(() -> PageRequest.cursorValues(List.of(new Ordering("tags", ASCENDING)),
-                field -> List.of("a")))
-            .isInstanceOf(IllegalArgumentException.class)
+                field -> List.of("a"), doc))
+            .isInstanceOf(PersistenceException.class)
             .hasMessageContaining("'tags'")
             .hasMessageContaining("List");
     }
@@ -113,8 +117,70 @@ class PageRequestTest {
     @Test
     void cursorValuesInOrderingOrder() {
         final List<Ordering> orderings = List.of(new Ordering("name", DESCENDING), new Ordering("age", ASCENDING));
-        assertThat(PageRequest.cursorValues(orderings, Map.<String, Object>of("age", 3L, "name", "Ann")::get))
+        assertThat(PageRequest.cursorValues(orderings, Map.<String, Object>of("age", 3L, "name", "Ann")::get,
+                firestore.document("person/p1")))
             .containsExactly("Ann", 3L);
+    }
+
+    @Test
+    void documentIdCursorValueIsTheReference() {
+        final DocumentReference doc = firestore.document("person/p1");
+        final List<Ordering> orderings = List.of(new Ordering("age", ASCENDING), new Ordering("__name__", DESCENDING));
+        assertThat(PageRequest.cursorValues(orderings, Map.<String, Object>of("age", 3L)::get, doc))
+            .containsExactly(3L, doc);
+    }
+
+    @Test
+    void builderChangedAfterPageDoesNotChangePages() {
+        final QueryBuilder<Person> query = collection(Person.class);
+        query.orderBy(Person_.age);
+        final PageRequest<Object> request = request(query, 3);
+        query.whereEqualTo("name", "Ann").orderBy(Person_.name).select("name");
+
+        assertThat(request.toFirestoreQuery(null)).isEqualTo(
+            firestore.collection("person").orderBy("age").orderBy(FieldPath.documentId(), ASCENDING).limit(4));
+    }
+
+    @Test
+    void documentIdOrderingGetsNoExtraTieBreak() {
+        for (final com.google.cloud.firestore.Query.Direction direction : List.of(ASCENDING, DESCENDING)) {
+            final QueryBuilder<Person> query = collection(Person.class);
+            if (direction == ASCENDING) {
+                query.select(Person_.name).orderBy("__name__");
+            } else {
+                query.select(Person_.name).orderByDesc("__name__");
+            }
+            final DocumentReference doc = firestore.document("person/p3");
+            final PageToken cursor = new PageToken(List.of(new Ordering("__name__", direction)), List.of(doc), doc);
+            final PageRequest<Object> request = request(query, 2);
+
+            assertThat(request.toFirestoreQuery(null)).isEqualTo(
+                firestore.collection("person").select("name").orderBy(FieldPath.documentId(), direction).limit(3));
+            assertThat(request.toFirestoreQuery(cursor)).isEqualTo(
+                firestore.collection("person").select("name").orderBy(FieldPath.documentId(), direction)
+                    .startAfter(doc).limit(3));
+        }
+    }
+
+    @Test
+    void documentIdBeforeOtherOrderingsGetsNoExtraTieBreak() {
+        final QueryBuilder<Person> query = collection(Person.class);
+        query.orderBy("__name__").orderByDesc(Person_.age);
+        final DocumentReference doc = firestore.document("person/p3");
+        final PageToken cursor = new PageToken(
+            List.of(new Ordering("__name__", ASCENDING), new Ordering("age", DESCENDING)), List.of(doc, 30L), doc);
+
+        assertThat(request(query, 2).toFirestoreQuery(cursor)).isEqualTo(
+            firestore.collection("person").orderBy(FieldPath.documentId()).orderBy("age", DESCENDING)
+                .startAfter(doc, 30L).limit(3));
+    }
+
+    @Test
+    void queryBuildFailureIsPersistenceException() {
+        final QueryBuilder<Person> query = collection(Person.class);
+        query.orderBy((Attribute<Person, Integer>) null);
+
+        assertThatThrownBy(() -> request(query, 3)).isInstanceOf(PersistenceException.class);
     }
 
     @Test
