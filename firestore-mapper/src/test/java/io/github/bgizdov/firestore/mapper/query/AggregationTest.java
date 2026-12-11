@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.google.cloud.firestore.AggregateField;
+import io.github.bgizdov.firestore.mapper.it.entity.Account;
 import io.github.bgizdov.firestore.mapper.it.entity.Person;
 import io.github.bgizdov.firestore.mapper.it.entity.Product;
 import io.github.bgizdov.firestore.mapper.metadata.Attribute;
@@ -76,6 +77,17 @@ class AggregationTest {
         assertThatThrownBy(() -> Aggregation.average(price))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("price");
+    }
+
+    @Test
+    void versionAttributeRejected() {
+        final Attribute<Account, Number> version = attr(Account.class, "version");
+        assertThatThrownBy(() -> Aggregation.sum(version))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("version is the @Version of Account and is not stored");
+        assertThatThrownBy(() -> Aggregation.average(version))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("version is the @Version of Account and is not stored");
     }
 
     @Test

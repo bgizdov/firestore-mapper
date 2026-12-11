@@ -60,7 +60,8 @@ class ProjectionTest {
     void idComponentRejected() {
         assertThatThrownBy(() -> collection(Person.class).project(WithId.class))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("'personId'");
+            .hasMessage("Record component 'personId' of WithId is the @Id of Person;"
+                + " the document id is not a stored field");
     }
 
     @Test

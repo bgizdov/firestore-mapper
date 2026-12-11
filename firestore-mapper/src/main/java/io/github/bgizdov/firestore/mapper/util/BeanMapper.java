@@ -259,6 +259,19 @@ public class BeanMapper<T> {
     }
 
     /**
+     * Rejects the {@code @Version} property where a stored field is needed, such as a filter, an ordering
+     * or an aggregation: it is never stored, so it would silently match nothing.
+     *
+     * @throws IllegalArgumentException if the property is the {@code @Version} of this class
+     */
+    public void requireNotVersion(final String property) {
+        if (property.equals(version)) {
+            throw new IllegalArgumentException(
+                    property + " is the @Version of " + clazz.getSimpleName() + " and is not stored");
+        }
+    }
+
+    /**
      * Finds and validates the single {@code @Version} field of the class hierarchy. The field is
      * registered in {@link #fields} so it can be set even when it has no getter or setter.
      */

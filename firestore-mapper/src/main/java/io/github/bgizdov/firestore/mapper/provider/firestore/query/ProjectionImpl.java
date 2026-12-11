@@ -26,7 +26,12 @@ public final class ProjectionImpl<T, R> implements Projection<R> {
         final List<String> fields = new ArrayList<>();
         for (final RecordComponent component : resultType.getRecordComponents()) {
             final String name = component.getName();
-            if (!mapper.hasProperty(name) || mapper.getId().filter(name::equals).isPresent()) {
+            if (mapper.getId().filter(name::equals).isPresent()) {
+                throw new IllegalArgumentException("Record component '" + name + "' of "
+                    + resultType.getSimpleName() + " is the @Id of " + query.getResultType().getSimpleName()
+                    + "; the document id is not a stored field");
+            }
+            if (!mapper.hasProperty(name)) {
                 throw new IllegalArgumentException("Record component '" + name + "' of "
                     + resultType.getSimpleName() + " is not a property of "
                     + query.getResultType().getSimpleName());

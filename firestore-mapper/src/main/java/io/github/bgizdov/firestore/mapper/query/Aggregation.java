@@ -5,6 +5,7 @@ import com.google.cloud.firestore.AggregateQuerySnapshot;
 import io.github.bgizdov.firestore.mapper.metadata.Attribute;
 import io.github.bgizdov.firestore.mapper.provider.firestore.EntityHelper;
 import io.github.bgizdov.firestore.mapper.util.AggregationAccess;
+import io.github.bgizdov.firestore.mapper.util.BeanMapper;
 import io.github.bgizdov.firestore.mapper.util.ClassMapper;
 
 import java.util.Map;
@@ -60,7 +61,7 @@ public final class Aggregation<T, R> {
      * The sum of a numeric attribute: a {@code Long} for integer values, a {@code Double} otherwise,
      * and {@code 0L} when no document matches.
      *
-     * @throws IllegalArgumentException if the attribute is declared with {@code @Convert}
+     * @throws IllegalArgumentException if the attribute is declared with {@code @Convert} or is the {@code @Version}
      */
     public static <T> Aggregation<T, Number> sum(final Attribute<T, ? extends Number> attribute) {
         return new Aggregation<>(Kind.SUM, checked(attribute));
@@ -69,7 +70,7 @@ public final class Aggregation<T, R> {
     /**
      * The average of a numeric attribute, empty when no document matches.
      *
-     * @throws IllegalArgumentException if the attribute is declared with {@code @Convert}
+     * @throws IllegalArgumentException if the attribute is declared with {@code @Convert} or is the {@code @Version}
      */
     public static <T> Aggregation<T, Optional<Double>> average(final Attribute<T, ? extends Number> attribute) {
         return new Aggregation<>(Kind.AVERAGE, checked(attribute));
@@ -77,8 +78,9 @@ public final class Aggregation<T, R> {
 
     private static <T> Attribute<T, ? extends Number> checked(final Attribute<T, ? extends Number> attribute) {
         Objects.requireNonNull(attribute, "attribute");
-        final boolean converted = ClassMapper.getBeanMapper(attribute.getDeclaringType())
-                .converterFor(attribute.getName()).isPresent();
+        final BeanMapper<T> mapper = ClassMapper.getBeanMapper(attribute.getDeclaringType());
+        mapper.requireNotVersion(attribute.getName());
+        final boolean converted = mapper.converterFor(attribute.getName()).isPresent();
         if (converted) {
             throw new IllegalArgumentException("Cannot aggregate field '" + attribute.getName() + "' of "
                     + attribute.getDeclaringType().getName() + ": it is declared with @Convert,"

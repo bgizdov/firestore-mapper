@@ -196,7 +196,9 @@ abstract class QueryImpl<T> implements Query<T> {
         return field == null ? null : getNameWithStrategy(field);
     }
 
+    // the @Version is never stored: a filter, ordering or selection on it would silently match nothing
     private <X> String getNameWithStrategy(Attribute<T, X> field) {
+        beanMapper(field).requireNotVersion(field.getName());
         return namingStrategy.translate(field.getName());
     }
 

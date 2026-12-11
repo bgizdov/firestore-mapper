@@ -99,7 +99,7 @@ public class Audit {
 
 ## `@Version` and `@Convert`
 
-`@Version` on an `Instant` or `Timestamp` field turns on optimistic locking for the entity. The field holds the document's update time. It is never stored. The declaration is rejected with an `EntityDeclarationException` if the field has another type, if the class has two `@Version` fields, or if the field also carries `@Id`, `@UpdateTime`, `@CreateTime` or `@Convert`. See [writing](writing.md#version-optimistic-locking).
+`@Version` on an `Instant` or `Timestamp` field turns on optimistic locking for the entity. The field holds the document's update time. It is never stored, so the `Attribute` forms of `where*`, `orderBy`, `select` and `Aggregation.sum`/`average` reject it with an `IllegalArgumentException("version is the @Version of Account and is not stored")`, with your field and class names. The declaration is rejected with an `EntityDeclarationException` if the field has another type, if the class has two `@Version` fields, or if the field also carries `@Id`, `@UpdateTime`, `@CreateTime` or `@Convert`. See [writing](writing.md#version-optimistic-locking).
 
 `@Convert(MyConverter.class)` on a field stores it through your own converter. See [types and polymorphism](types-and-polymorphism.md#convert-your-own-converter).
 
