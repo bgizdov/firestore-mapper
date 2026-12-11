@@ -11,6 +11,8 @@ import io.github.bgizdov.firestore.mapper.metadata.SetAttribute.Helper;
 import io.github.bgizdov.firestore.mapper.provider.firestore.query.QueryBuilder;
 import io.github.bgizdov.firestore.mapper.query.Aggregation;
 import io.github.bgizdov.firestore.mapper.query.AggregationResult;
+import io.github.bgizdov.firestore.mapper.provider.firestore.query.ProjectionImpl;
+import io.github.bgizdov.firestore.mapper.query.Projection;
 import io.github.bgizdov.firestore.mapper.query.Query;
 import io.github.bgizdov.firestore.mapper.transaction.Transaction;
 import io.github.bgizdov.firestore.mapper.transaction.WriteBatch;
@@ -267,6 +269,20 @@ class PersistenceServiceImpl implements PersistenceService {
                         entityHelper.setId(object, document.getId());
                         return object;
                     })
+                    .collect(Collectors.toList());
+        } catch (final Exception e) {
+            throw new PersistenceException(e);
+        }
+    }
+
+    @Override
+    public <R> List<R> find(final Projection<R> projection) {
+        final ProjectionImpl<?, R> impl = (ProjectionImpl<?, R>) projection;
+        try {
+            final com.google.cloud.firestore.Query query = QueryAdapter.toFirebaseQuery(firestore, impl.getQuery())
+                    .select(impl.getSelectedFields().toArray(String[]::new));
+            return query.get().get().getDocuments().stream()
+                    .map(document -> ClassMapperHelper.toObject(impl.getResultType(), document))
                     .collect(Collectors.toList());
         } catch (final Exception e) {
             throw new PersistenceException(e);

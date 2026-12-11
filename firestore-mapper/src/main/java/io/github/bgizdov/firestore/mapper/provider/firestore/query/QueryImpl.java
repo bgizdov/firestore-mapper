@@ -7,6 +7,7 @@ import com.google.cloud.firestore.Filter;
 import io.github.bgizdov.firestore.mapper.metadata.Attribute;
 import io.github.bgizdov.firestore.mapper.metadata.MapAttribute;
 import io.github.bgizdov.firestore.mapper.provider.firestore.EntityHelper;
+import io.github.bgizdov.firestore.mapper.query.Projection;
 import io.github.bgizdov.firestore.mapper.query.Query;
 import io.github.bgizdov.firestore.mapper.util.BeanMapper;
 import io.github.bgizdov.firestore.mapper.util.ClassMapper;
@@ -271,6 +272,11 @@ abstract class QueryImpl<T> implements Query<T> {
     public Query<T> startAt(final Object... values) {
         queries.add(query -> query.startAt(values));
         return this;
+    }
+
+    @Override
+    public <R extends Record> Projection<R> project(final Class<R> type) {
+        return new ProjectionImpl<>((QueryBuilder<T>) this, type);
     }
 
     public com.google.cloud.firestore.Query build(final com.google.cloud.firestore.Query query) {

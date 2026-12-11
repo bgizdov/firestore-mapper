@@ -304,6 +304,10 @@ public class BeanMapper<T> {
      * The stored name of a property, translated with the naming strategy this mapper was built
      * with, the same one {@link #serialize(Object)} uses.
      */
+    public boolean hasProperty(final String property) {
+        return properties.containsValue(property) && !transients.contains(property);
+    }
+
     public String storedName(final String property) {
         return namingStrategy.translate(property);
     }

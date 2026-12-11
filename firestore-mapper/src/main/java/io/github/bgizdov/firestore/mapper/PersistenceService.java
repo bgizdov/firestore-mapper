@@ -8,6 +8,7 @@ import io.github.bgizdov.firestore.mapper.metadata.SetAttribute;
 import io.github.bgizdov.firestore.mapper.metadata.UpdateAttribute;
 import io.github.bgizdov.firestore.mapper.query.Aggregation;
 import io.github.bgizdov.firestore.mapper.query.AggregationResult;
+import io.github.bgizdov.firestore.mapper.query.Projection;
 import io.github.bgizdov.firestore.mapper.query.Query;
 import io.github.bgizdov.firestore.mapper.transaction.Transaction;
 import io.github.bgizdov.firestore.mapper.transaction.WriteBatch;
@@ -47,6 +48,9 @@ public interface PersistenceService {
     <T> List<WriteResult> delete(T... entities);
 
     <T> List<T> find(Query<T> queryBuilder);
+
+    /** Runs the projection's query fetching only the selected fields, one record per document. */
+    <R> List<R> find(Projection<R> projection);
 
     <T> Optional<T> findById(Query<T> queryBuilder);
 
