@@ -16,6 +16,7 @@ import org.apache.http.util.TextUtils;
 
 import java.lang.reflect.*;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
@@ -162,6 +163,8 @@ public class NamingStrategyClassMapper {
             } catch (NoSuchFieldException ex) {
                 return enumName;
             }
+        } else if (o instanceof Instant) {
+            return ConverterRegistry.toStoredBuiltIn(o);
         } else if (o instanceof Date
                 || o instanceof Timestamp
                 || o instanceof GeoPoint
@@ -233,6 +236,8 @@ public class NamingStrategyClassMapper {
             return (T) convertLocalDateTime(o, context);
         } else if (Timestamp.class.isAssignableFrom(clazz)) {
             return (T) convertTimestamp(o, context);
+        } else if (Instant.class.isAssignableFrom(clazz)) {
+            return (T) convertInstant(o, context);
         } else if (Blob.class.isAssignableFrom(clazz)) {
             return (T) convertBlob(o, context);
         } else if (GeoPoint.class.isAssignableFrom(clazz)) {
@@ -591,6 +596,20 @@ public class NamingStrategyClassMapper {
             throw deserializeError(
                     context.errorPath,
                     "Failed to convert value of type " + o.getClass().getName() + " to Date");
+        }
+    }
+
+    private static Instant convertInstant(Object o,
+                                          NamingStrategyClassMapper.DeserializeContext context) {
+        if (o instanceof Timestamp) {
+            Timestamp timestamp = (Timestamp) o;
+            return Instant.ofEpochSecond(timestamp.getSeconds(), timestamp.getNanos());
+        } else if (o instanceof Date) {
+            return ((Date) o).toInstant();
+        } else {
+            throw deserializeError(
+                    context.errorPath,
+                    "Failed to convert value of type " + o.getClass().getName() + " to Instant");
         }
     }
 
