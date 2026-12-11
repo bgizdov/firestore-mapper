@@ -23,7 +23,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 
 /** Resolves, validates and caches {@link Converter} classes. */
-public final class ConverterRegistry {
+final class ConverterRegistry {
 
     private static final Set<Class<?>> NATIVE_STORED_TYPES = Set.of(
             String.class, Long.class, Double.class, Boolean.class, Timestamp.class,
@@ -38,17 +38,17 @@ public final class ConverterRegistry {
     }
 
     /** The cached instance of the converter, one per class. */
-    public static Converter<Object, Object> instance(Class<? extends Converter<?, ?>> type) {
+    static Converter<Object, Object> instance(Class<? extends Converter<?, ?>> type) {
         return resolve(type).instance();
     }
 
     /** The Java type {@code J} of the converter. */
-    public static Class<?> javaType(Class<? extends Converter<?, ?>> type) {
+    static Class<?> javaType(Class<? extends Converter<?, ?>> type) {
         return resolve(type).javaType();
     }
 
     /** The stored type {@code S} of the converter. */
-    public static Class<?> storedType(Class<? extends Converter<?, ?>> type) {
+    static Class<?> storedType(Class<? extends Converter<?, ?>> type) {
         return resolve(type).storedType();
     }
 
@@ -57,7 +57,7 @@ public final class ConverterRegistry {
      * {@code Double} (only when it is exactly representable) and {@code Instant} to
      * {@code Timestamp}. Any other value is returned as is.
      */
-    public static Object toStoredBuiltIn(Object value) {
+    static Object toStoredBuiltIn(Object value) {
         if (value instanceof BigDecimal bigDecimal) {
             return bigDecimalToDouble(bigDecimal);
         } else if (value instanceof Instant instant) {

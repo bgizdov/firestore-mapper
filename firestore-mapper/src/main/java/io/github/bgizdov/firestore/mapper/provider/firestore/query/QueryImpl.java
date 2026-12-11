@@ -280,17 +280,23 @@ abstract class QueryImpl<T> implements Query<T> {
         return this;
     }
 
-    /** Every orderBy call, in call order, with stored field paths. */
+    /** Every orderBy call, in call order, with stored field paths. Internal: not part of the supported API. */
     public List<Ordering> getOrderings() {
         return List.copyOf(orderings);
     }
 
-    /** Whether limit, offset, startAt, startAfter, endAt or endBefore was called. */
+    /**
+     * Whether limit, offset, startAt, startAfter, endAt or endBefore was called.
+     * Internal: not part of the supported API.
+     */
     public boolean hasLimitOffsetOrCursor() {
         return limitOffsetOrCursor;
     }
 
-    /** Stored names of the fields the last select fetches, or null when select was never called. */
+    /**
+     * Stored names of the fields the last select fetches, or null when select was never called.
+     * Internal: not part of the supported API.
+     */
     public List<String> getSelectedFields() {
         return selectedFields;
     }
