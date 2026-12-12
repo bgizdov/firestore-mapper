@@ -119,6 +119,8 @@ With `firestore-mapper-processor` on the compiler's processor path (see [getting
 - A `Map<String, V>` field gets a `MapAttribute<Entity, String, V>`. Any other field gets an `Attribute<Entity, FieldType>`, with primitives boxed (`int` becomes `Integer`).
 - Inherited fields get no attribute, because an attribute belongs to the class that declares the field. `Car` above inherits `id` and `plate` from `Vehicle`, so `Car_` has only `doors`.
 - The class fills its attributes itself when it is first used, so `PersistenceServiceFactory.create(firestore)` needs no packages. It also carries `@Metadata`, so a factory call that scans its package still works.
+- A `private` entity class, or one nested in a `private` class, gets no metadata class, because the generated class could not refer to it. The processor warns instead. Make the class package-private or `public` to get one.
+- A field whose type the metadata class cannot name, such as a `private` nested enum, gets an `Attribute<Entity, Object>`. Inside a type argument such a type, and a type variable of a generic entity, becomes `?` (`List<Status>` gets `List<?>`).
 
 To use another suffix, pass `-Afirestore.mapper.metadataSuffix=Fields` to the compiler (Maven `<compilerArgs>`, Gradle `options.compilerArgs`). `Book` then gets `BookFields`.
 
