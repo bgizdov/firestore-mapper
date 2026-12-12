@@ -243,7 +243,7 @@ class GenerationTest {
     }
 
     @Test
-    void genericEntityIsRawAndTypeVariablesAreErased() {
+    void genericEntityIsRawAndTypeVariablesAreErasedOrWildcards() {
         final InMemoryCompiler.Result result = InMemoryCompiler.create().source("com.example.Box", """
                 package com.example;
 
@@ -268,8 +268,114 @@ class GenerationTest {
                 "Attribute<Box, String> id",
                 "Attribute<Box, Number> value",
                 "Attribute<Box, Object> other",
-                "Attribute<Box, List<Number>> values",
+                "Attribute<Box, List<?>> values",
                 "MapAttribute<Box, String, Number> byName");
+    }
+
+    @Test
+    void typeVariablesInTypeArgumentsAreWildcards() {
+        final InMemoryCompiler.Result result = InMemoryCompiler.create().source("com.example.Node", """
+                package com.example;
+
+                import io.github.bgizdov.firestore.mapper.entity.Entity;
+                import io.github.bgizdov.firestore.mapper.entity.Id;
+
+                import java.util.List;
+                import java.util.Map;
+
+                @Entity("node")
+                public class Node<T extends Comparable<T>> {
+                    @Id private String id;
+                    private T value;
+                    private T[] values;
+                    private List<Node<T>> children;
+                    private List<? extends T> bounded;
+                    private List<T[]> chunks;
+                    private Map<String, List<T>> byName;
+                }
+                """).compile();
+
+        assertThat(result.success()).as(result.toString()).isTrue();
+        assertThat(attributeLines(result.generated("com.example.Node_"))).containsExactly(
+                "Attribute<Node, String> id",
+                "Attribute<Node, Comparable> value",
+                "Attribute<Node, Comparable[]> values",
+                "Attribute<Node, List<Node<?>>> children",
+                "Attribute<Node, List<?>> bounded",
+                "Attribute<Node, List<?>> chunks",
+                "MapAttribute<Node, String, List<?>> byName");
+    }
+
+    @Test
+    void typesTheMetadataClassCannotSeeAreWrittenAsObjectOrWildcard() {
+        final InMemoryCompiler.Result result = InMemoryCompiler.create()
+                .source("com.acme.base.Base", """
+                        package com.acme.base;
+
+                        public class Base {
+                            protected static class Audit {
+                            }
+
+                            public static class Open {
+                                protected static class Shut {
+                                }
+                            }
+                        }
+                        """)
+                .source("com.acme.Order", """
+                        package com.acme;
+
+                        import io.github.bgizdov.firestore.mapper.entity.Entity;
+                        import io.github.bgizdov.firestore.mapper.entity.Id;
+
+                        import java.util.List;
+                        import java.util.Map;
+
+                        @Entity("orders")
+                        public class Order extends com.acme.base.Base {
+                            @Id private String id;
+                            private Status status;
+                            private Status[] history;
+                            private List<Status> statuses;
+                            private Map<String, Status> byName;
+                            private Map<String, List<? extends Status>> bounded;
+                            private Audit audit;
+                            private Open open;
+                            private Shared shared;
+                            private Shared.Inner inner;
+                            private Secret.Inner secretInner;
+
+                            private enum Status {
+                                NEW, DONE
+                            }
+
+                            static class Shared {
+                                protected static class Inner {
+                                }
+                            }
+
+                            private static class Secret {
+                                public static class Inner {
+                                }
+                            }
+                        }
+                        """)
+                .compile();
+
+        assertThat(result.success()).as(result.toString()).isTrue();
+        assertThat(result.diagnostics(Diagnostic.Kind.ERROR)).isEmpty();
+        assertThat(attributeLines(result.generated("com.acme.Order_"))).containsExactly(
+                "Attribute<Order, String> id",
+                "Attribute<Order, Object> status",
+                "Attribute<Order, Object> history",
+                "Attribute<Order, List<?>> statuses",
+                "MapAttribute<Order, String, Object> byName",
+                "MapAttribute<Order, String, List<?>> bounded",
+                "Attribute<Order, Object> audit",
+                "Attribute<Order, Base.Open> open",
+                "Attribute<Order, Order.Shared> shared",
+                "Attribute<Order, Order.Shared.Inner> inner",
+                "Attribute<Order, Object> secretInner");
     }
 
     @Test

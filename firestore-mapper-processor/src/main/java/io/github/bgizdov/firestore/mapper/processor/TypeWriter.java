@@ -1,5 +1,6 @@
 package io.github.bgizdov.firestore.mapper.processor;
 
+import javax.lang.model.element.Element;
 import javax.lang.model.element.Modifier;
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.type.ArrayType;
@@ -12,6 +13,7 @@ import javax.lang.model.util.Elements;
 import javax.lang.model.util.Types;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.SortedSet;
 import java.util.StringJoiner;
 import java.util.TreeSet;
@@ -19,8 +21,10 @@ import java.util.TreeSet;
 /**
  * Writes type names for one generated source file. A type is written by its simple name when no other type in the
  * file claims that name, and imported when it is outside the file's package and {@code java.lang}; otherwise it is
- * written qualified. Type annotations are dropped, primitives are boxed, and type variables are written as their
- * erasure.
+ * written qualified. Type annotations are dropped and primitives are boxed. A type variable is written as its erasure,
+ * or as {@code ?} inside a type argument, where its erasure can break the variable's bound. A type the generated class
+ * cannot access (a private nested type, or a protected one of another package) is written as {@code Object}, or as
+ * {@code ?} inside a type argument.
  */
 final class TypeWriter {
 
@@ -30,6 +34,15 @@ final class TypeWriter {
 
         UnresolvedTypeException(final String type) {
             super(type, null, false, false);
+        }
+    }
+
+    /** A type that cannot be written in the generated class; the nearest type argument becomes {@code ?}. */
+    private static final class InexpressibleTypeException extends Exception {
+        private static final long serialVersionUID = 1L;
+
+        InexpressibleTypeException() {
+            super(null, null, false, false);
         }
     }
 
@@ -68,22 +81,39 @@ final class TypeWriter {
         return reference(topPackage, top.getSimpleName().toString(), nested.toString());
     }
 
-    /** A field type as an attribute's type argument: primitives boxed. */
+    /** A field type as an attribute's type argument: primitives boxed, {@code Object} when it cannot be written. */
     String typeArgument(final TypeMirror type) throws UnresolvedTypeException {
         if (type.getKind().isPrimitive()) {
             return reference(types.boxedClass((PrimitiveType) type));
         }
-        return type(type);
+        try {
+            return type(type, false);
+        } catch (InexpressibleTypeException e) {
+            return reference("java.lang.Object");
+        }
     }
 
-    private String type(final TypeMirror type) throws UnresolvedTypeException {
+    /** A type argument of a generic type; {@code ?} when it cannot be written. */
+    private String argument(final TypeMirror type) throws UnresolvedTypeException {
+        try {
+            return type(type, true);
+        } catch (InexpressibleTypeException e) {
+            return "?";
+        }
+    }
+
+    private String type(final TypeMirror type, final boolean inArgument)
+            throws UnresolvedTypeException, InexpressibleTypeException {
         switch (type.getKind()) {
             case ARRAY:
-                return type(((ArrayType) type).getComponentType()) + "[]";
+                return type(((ArrayType) type).getComponentType(), inArgument) + "[]";
             case DECLARED:
                 return declared((DeclaredType) type);
             case TYPEVAR:
-                return type(types.erasure(type));
+                if (inArgument) {
+                    throw new InexpressibleTypeException();
+                }
+                return type(types.erasure(type), false);
             case WILDCARD:
                 return wildcard((WildcardType) type);
             case ERROR:
@@ -96,8 +126,11 @@ final class TypeWriter {
         }
     }
 
-    private String declared(final DeclaredType type) throws UnresolvedTypeException {
+    private String declared(final DeclaredType type) throws UnresolvedTypeException, InexpressibleTypeException {
         final TypeElement element = (TypeElement) type.asElement();
+        if (!accessible(element)) {
+            throw new InexpressibleTypeException();
+        }
         final TypeMirror enclosing = type.getEnclosingType();
         final String name;
         if (enclosing.getKind() == TypeKind.DECLARED && !((DeclaredType) enclosing).getTypeArguments().isEmpty()
@@ -111,19 +144,40 @@ final class TypeWriter {
         }
         final StringJoiner arguments = new StringJoiner(", ", "<", ">");
         for (TypeMirror argument : type.getTypeArguments()) {
-            arguments.add(type(argument));
+            arguments.add(argument(argument));
         }
         return name + arguments;
     }
 
-    private String wildcard(final WildcardType type) throws UnresolvedTypeException {
+    /** A wildcard is always a type argument; a bound that cannot be written makes the whole argument {@code ?}. */
+    private String wildcard(final WildcardType type) throws UnresolvedTypeException, InexpressibleTypeException {
         if (type.getExtendsBound() != null) {
-            return "? extends " + type(type.getExtendsBound());
+            return "? extends " + type(type.getExtendsBound(), true);
         }
         if (type.getSuperBound() != null) {
-            return "? super " + type(type.getSuperBound());
+            return "? super " + type(type.getSuperBound(), true);
         }
         return "?";
+    }
+
+    /**
+     * Whether a top-level class of the file's package can name the type: no type on its nesting path is private, and
+     * a protected or package-private one is in the file's package.
+     */
+    private boolean accessible(final TypeElement type) {
+        Element current = type;
+        while (current instanceof TypeElement) {
+            final Set<Modifier> modifiers = current.getModifiers();
+            if (modifiers.contains(Modifier.PRIVATE)) {
+                return false;
+            }
+            if (!modifiers.contains(Modifier.PUBLIC)
+                    && !elements.getPackageOf(current).getQualifiedName().contentEquals(packageName)) {
+                return false;
+            }
+            current = current.getEnclosingElement();
+        }
+        return true;
     }
 
     private String reference(final String topPackage, final String simpleName, final String nested) {
