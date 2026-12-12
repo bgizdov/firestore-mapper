@@ -463,6 +463,8 @@ class GenerationTest {
                             private com.example.Integer local;
                             private String Attributes;
                             private String Clash;
+                            private String io;
+                            private java.util.Map<String, String> notes;
                         }
                         """)
                 .compile();
@@ -477,9 +479,43 @@ class GenerationTest {
                 "Attribute<Clash, java.lang.Integer> count",
                 "Attribute<Clash, Integer> local",
                 "Attribute<Clash, String> Attributes",
-                "Attribute<Clash, String> Clash");
+                "Attribute<Clash, String> Clash",
+                "Attribute<Clash, String> io",
+                "MapAttribute<Clash, String, String> notes");
+        // a field named Attributes hides the class and a field named io the package, so the factories are imported
         assertThat(source).contains(
-                "Attributes = io.github.bgizdov.firestore.mapper.metadata.Attributes.attribute(Clash.class, \"Attributes\");\n");
+                "import javax.annotation.processing.Generated;\n\n"
+                        + "import static io.github.bgizdov.firestore.mapper.metadata.Attributes.attribute;\n"
+                        + "import static io.github.bgizdov.firestore.mapper.metadata.Attributes.mapAttribute;\n\n",
+                "Attributes = attribute(Clash.class, \"Attributes\");\n",
+                "io = attribute(Clash.class, \"io\");\n",
+                "notes = mapAttribute(Clash.class, \"notes\");\n");
+    }
+
+    @Test
+    void aFieldTypeNamedAttributesMakesTheFactoriesStaticImports() {
+        final InMemoryCompiler.Result result = InMemoryCompiler.create()
+                .source("com.other.Attributes", "package com.other;\npublic class Attributes {\n}\n")
+                .source("com.example.Box", """
+                        package com.example;
+
+                        import io.github.bgizdov.firestore.mapper.entity.Entity;
+                        import io.github.bgizdov.firestore.mapper.entity.Id;
+
+                        @Entity("box")
+                        public class Box {
+                            private com.other.Attributes extra;
+                            @Id private String id;
+                            private String io;
+                        }
+                        """)
+                .compile();
+
+        assertThat(result.success()).as(result.toString()).isTrue();
+        assertThat(result.generated("com.example.Box_"))
+                .contains("import com.other.Attributes;\n", "import static io.github.bgizdov.firestore.mapper.metadata.Attributes.attribute;\n",
+                        "io = attribute(Box.class, \"io\");\n")
+                .doesNotContain("mapAttribute");
     }
 
     @Test

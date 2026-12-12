@@ -15,6 +15,8 @@ import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.SortedSet;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 /**
@@ -56,6 +58,7 @@ final class MetadataSource {
         final StringBuilder declarations = new StringBuilder();
         final StringBuilder initializer = new StringBuilder();
         String attributes = null;
+        final SortedSet<String> staticImports = new TreeSet<>();
         for (VariableElement field : fields) {
             final String name = field.getSimpleName().toString();
             final List<? extends TypeMirror> mapTypes = stringKeyedMap(field.asType());
@@ -71,12 +74,21 @@ final class MetadataSource {
             }
             declarations.append("    public static volatile ").append(type).append(' ').append(name).append(";\n");
             if (attributes == null) {
-                // a field named Attributes would hide the class in the initializer
+                // a field named Attributes would hide the class in the initializer, and a qualified name can be
+                // hidden by a field named after its first package (io); methods are never hidden by fields
                 attributes = fields.stream().anyMatch(f -> f.getSimpleName().contentEquals("Attributes"))
-                        ? Names.ATTRIBUTES : writer.reference(Names.ATTRIBUTES);
+                        ? "" : writer.reference(Names.ATTRIBUTES);
+                if (attributes.contains(".")) {
+                    attributes = "";
+                }
             }
-            initializer.append("        ").append(name).append(" = ").append(attributes).append('.').append(factory)
-                    .append('(').append(entityName).append(".class, \"").append(name).append("\");\n");
+            initializer.append("        ").append(name).append(" = ");
+            if (attributes.isEmpty()) {
+                staticImports.add(Names.ATTRIBUTES + "." + factory);
+            } else {
+                initializer.append(attributes).append('.');
+            }
+            initializer.append(factory).append('(').append(entityName).append(".class, \"").append(name).append("\");\n");
         }
 
         final StringBuilder source = new StringBuilder();
@@ -85,6 +97,12 @@ final class MetadataSource {
         }
         for (String imported : writer.imports()) {
             source.append("import ").append(imported).append(";\n");
+        }
+        if (!staticImports.isEmpty()) {
+            source.append('\n');
+            for (String imported : staticImports) {
+                source.append("import static ").append(imported).append(";\n");
+            }
         }
         source.append('\n');
         if (annotate) {
