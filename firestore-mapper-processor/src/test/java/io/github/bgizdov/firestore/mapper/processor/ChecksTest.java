@@ -114,7 +114,7 @@ class ChecksTest {
         final InMemoryCompiler.Result result = compile("NoId", body);
 
         assertThat(result.success()).isFalse();
-        assertOnly(result, Diagnostic.Kind.ERROR, "@Id not found for class: com.example.NoId", body, "public class NoId");
+        assertOnly(result, Diagnostic.Kind.ERROR, "@Id not found for class: class com.example.NoId", body, "public class NoId");
     }
 
     @Test
@@ -135,6 +135,70 @@ class ChecksTest {
 
         assertThat(result.success()).as(result.toString()).isTrue();
         assertThat(result.diagnostics()).isEmpty();
+    }
+
+    @Test
+    void aFieldShadowingAnInheritedMarkedFieldCountsOnce() {
+        final InMemoryCompiler.Result result = InMemoryCompiler.create()
+                .source("com.example.BaseDoc", IMPORTS + """
+                        public abstract class BaseDoc {
+                            @Id protected String id;
+                            @UpdateTime protected java.util.Date modified;
+                        }
+                        """)
+                .source("com.example.Shadow", IMPORTS + """
+                        @Entity("shadow")
+                        public class Shadow extends BaseDoc {
+                            @Id private String id;
+                            @UpdateTime private java.util.Date modified;
+                        }
+                        """)
+                .compile();
+
+        assertThat(result.success()).as(result.toString()).isTrue();
+        assertThat(result.diagnostics()).isEmpty();
+    }
+
+    @Test
+    void anIdShadowedByAnUnmarkedFieldIsNotFound() {
+        final String body = """
+                @Entity("hidden")
+                public class HiddenId extends BaseDoc {
+                    private String id;
+                }
+                """;
+        final InMemoryCompiler.Result result = InMemoryCompiler.create()
+                .source("com.example.BaseDoc", IMPORTS + "public abstract class BaseDoc {\n    @Id protected String id;\n}\n")
+                .source("com.example.HiddenId", IMPORTS + body)
+                .compile();
+
+        assertOnly(result, Diagnostic.Kind.ERROR, "@Id not found for class: class com.example.HiddenId", body, "public class HiddenId");
+    }
+
+    @Test
+    void selfReferentialCollectionTypesAreChecked() {
+        final InMemoryCompiler.Result result = compile("Tree", """
+                @Entity("tree")
+                public class Tree {
+                    @Id private String id;
+                    private Node root;
+                    private Chain chain;
+                    private Bad bad;
+
+                    public static class Node extends java.util.HashMap<String, Node> {
+                    }
+
+                    public static class Chain extends java.util.ArrayList<Chain> {
+                    }
+
+                    public static class Bad extends java.util.HashMap<String, Set<Bad>> {
+                    }
+                }
+                """);
+
+        assertThat(result.success()).as(result.toString()).isTrue();
+        assertThat(result.messages(Diagnostic.Kind.WARNING))
+                .containsExactly("Serializing Collections is not supported, please use Lists instead");
     }
 
     @ParameterizedTest

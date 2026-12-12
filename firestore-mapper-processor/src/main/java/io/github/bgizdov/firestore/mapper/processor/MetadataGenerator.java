@@ -37,6 +37,8 @@ public final class MetadataGenerator extends AbstractProcessor {
     private boolean suffixReported;
     /** Entities whose class waits for a field type another processor has not generated yet. */
     private final Set<String> pending = new LinkedHashSet<>();
+    /** Entities whose checks wait for a superclass or a referenced class another processor has not generated yet. */
+    private final Set<String> pendingChecks = new LinkedHashSet<>();
     /** Top-level types compiled from source in this run, so a hand-written class is never taken for stale output. */
     private final Set<String> sourceTypes = new HashSet<>();
 
@@ -86,20 +88,37 @@ public final class MetadataGenerator extends AbstractProcessor {
                 metadataChecks.check(type);
             }
         }
-        retryPending(round.processingOver());
+        final boolean lastRound = round.processingOver();
+        retryPending(lastRound);
         final TypeElement entity = elements.getTypeElement(Names.ENTITY);
         if (entity != null) {
             for (TypeElement type : ElementFilter.typesIn(round.getElementsAnnotatedWith(entity))) {
                 if (entityChecks.isClass(type)) {
-                    entityChecks.check(type);
-                    generate(type, round.processingOver());
+                    checkAndGenerate(type, lastRound);
                 }
             }
         }
         return false;
     }
 
+    private void checkAndGenerate(final TypeElement entity, final boolean lastRound) {
+        if (!lastRound && !entityChecks.resolved(entity)) {
+            pendingChecks.add(entity.getQualifiedName().toString());
+            return;
+        }
+        entityChecks.check(entity);
+        generate(entity, lastRound);
+    }
+
     private void retryPending(final boolean lastRound) {
+        final Set<String> waitingChecks = new LinkedHashSet<>(pendingChecks);
+        pendingChecks.clear();
+        for (String name : waitingChecks) {
+            final TypeElement type = elements.getTypeElement(name);
+            if (type != null) {
+                checkAndGenerate(type, lastRound);
+            }
+        }
         final Set<String> waiting = new LinkedHashSet<>(pending);
         pending.clear();
         for (String name : waiting) {
