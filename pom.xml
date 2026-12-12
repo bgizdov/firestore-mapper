@@ -7,7 +7,7 @@
 
     <groupId>io.github.bgizdov</groupId>
     <artifactId>firestore-mapper-parent</artifactId>
-    <version>2.2.0</version>
+    <version>2.3.0</version>
     <packaging>pom</packaging>
 
     <name>firestore-mapper-parent</name>
@@ -53,6 +53,7 @@
 
     <modules>
         <module>firestore-mapper</module>
+        <module>firestore-mapper-processor</module>
         <module>firestore-mapper-migration</module>
         <module>firestore-mapper-examples</module>
     </modules>

@@ -1,6 +1,6 @@
 # Known behaviours
 
-These are behaviours of 2.2.0 that can surprise you. Most are pinned by a test, so they will not change unnoticed. Where a workaround exists, it is given. Each item links to the page that covers it in detail.
+These are behaviours of 2.3.0 that can surprise you. Most are pinned by a test, so they will not change unnoticed. Where a workaround exists, it is given. Each item links to the page that covers it in detail.
 
 ## Upgrading from 2.1.1
 
@@ -32,7 +32,9 @@ These are behaviours of 2.2.0 that can surprise you. Most are pinned by a test, 
 ## Setup and declarations
 
 - **The naming strategy and the prefix are JVM-wide.** Every `PersistenceServiceFactory.create` call that passes them changes them for all services. Set them once at start-up. See [naming and prefix](naming-and-prefix.md#one-setting-for-the-whole-jvm).
-- **JaCoCo breaks metadata classes unless you exclude them.** JaCoCo adds a synthetic `$jacocoData` field to every instrumented class. The library rejects it in a metadata class with an `EntityDeclarationException`. The message is "field should be of type Attribute: $jacocoData" when the entity class is instrumented too, which is the usual case, and "field not mapped correctly: $jacocoData" when only the metadata class is. Exclude your metadata classes from instrumentation, for example `<exclude>com/example/app/entity/*_</exclude>` in the `jacoco-maven-plugin` configuration, with your own package. This repository does the same for its test metadata classes. See [entities](entities.md#metadata-classes).
+- **Generated metadata classes cover declared fields only.** A field a class inherits gets no attribute in that class's generated metadata class, the same rule as for hand-written classes. See [entities](entities.md#generated-by-the-processor).
+- **A hand-written metadata class wins over the generated one.** If a class with the generated name exists, in your sources or on the class path, the processor keeps it and warns. A hand-written class is filled only by the package scan, so with `PersistenceServiceFactory.create(firestore)` and no packages its attributes stay `null` and queries that use them fail. When you mix both kinds, pass the packages of the hand-written classes; the scan then also sets the generated classes' attributes again, to equal values. See [entities](entities.md#written-by-hand).
+- **JaCoCo breaks metadata classes unless you exclude them.** JaCoCo adds a synthetic `$jacocoData` field to every instrumented class. The library rejects it in a metadata class with an `EntityDeclarationException`. The message is "field should be of type Attribute: $jacocoData" when the entity class is instrumented too, which is the usual case, and "field not mapped correctly: $jacocoData" when only the metadata class is. Exclude your metadata classes from instrumentation, for example `<exclude>com/example/app/entity/*_</exclude>` in the `jacoco-maven-plugin` configuration, with your own package. This repository does the same for its test metadata classes. A generated class is affected only when it is in a package the factory scans. See [entities](entities.md#written-by-hand).
 - **`@Entity` is not inherited.** A subclass needs its own `@Entity`, or saving it throws an `EntityDeclarationException`. See [entities](entities.md#entity-and-the-collection-name).
 - **No Jackson type information is written.** `@JsonSubTypes` is only read. Set the discriminator field yourself before you save. See [types and polymorphism](types-and-polymorphism.md#subclasses-chosen-by-a-field-jsonsubtypes).
 

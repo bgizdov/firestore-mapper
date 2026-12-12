@@ -3,8 +3,8 @@ package io.github.bgizdov.firestore.mapper.examples;
 import com.google.cloud.firestore.Firestore;
 import com.google.cloud.firestore.FirestoreOptions;
 import io.github.bgizdov.firestore.mapper.PersistenceService;
-import io.github.bgizdov.firestore.mapper.examples.entity.Person;
-import io.github.bgizdov.firestore.mapper.examples.entity.Person_;
+import io.github.bgizdov.firestore.mapper.examples.entity.Book;
+import io.github.bgizdov.firestore.mapper.examples.entity.Book_;
 import io.github.bgizdov.firestore.mapper.provider.firestore.PersistenceServiceFactory;
 import io.github.bgizdov.firestore.mapper.provider.firestore.query.QueryBuilder;
 
@@ -15,15 +15,15 @@ public class QuickStart {
     public static void main(final String[] args) {
         // tag::quickstart[]
         final Firestore firestore = FirestoreOptions.getDefaultInstance().getService();
-        final PersistenceService service = PersistenceServiceFactory.create(firestore, "io.github.bgizdov.firestore.mapper.examples.entity");
+        final PersistenceService service = PersistenceServiceFactory.create(firestore);
 
-        final Person person = new Person();
-        person.setName("Rohit");
-        person.setAge(30);
-        service.create(person);
+        final Book book = new Book();
+        book.setTitle("Dune");
+        book.setPublishedYear(1965);
+        service.create(book);
 
-        final List<Person> adults = service.find(QueryBuilder.collection(Person.class).whereGreaterThan(Person_.age, 18));
-        System.out.println(adults);
+        final List<Book> classics = service.find(QueryBuilder.collection(Book.class).whereLessThan(Book_.publishedYear, 1970));
+        System.out.println(classics);
         // end::quickstart[]
     }
 }

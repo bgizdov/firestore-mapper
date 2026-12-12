@@ -1,6 +1,6 @@
 # firestore-mapper
 
-A JPA-style object mapper for Google Cloud Firestore. You annotate plain Java classes, write a small metadata class by hand for each one, and use a `PersistenceService` to create, update, query, delete, and run transactions and batches. It supports sub-collections, partial field updates, and polymorphic documents.
+A JPA-style object mapper for Google Cloud Firestore. You annotate plain Java classes, let the annotation processor generate a metadata class for each one, and use a `PersistenceService` to create, update, query, delete, and run transactions and batches. It supports sub-collections, partial field updates, and polymorphic documents.
 
 ## Maven dependency
 
@@ -8,11 +8,31 @@ A JPA-style object mapper for Google Cloud Firestore. You annotate plain Java cl
 <dependency>
     <groupId>io.github.bgizdov</groupId>
     <artifactId>firestore-mapper</artifactId>
-    <version>2.2.0</version>
+    <version>2.3.0</version>
 </dependency>
 ```
 
 The library does not bring `google-cloud-firestore` with it. Your application must declare it, for example through the `libraries-bom`.
+
+Add the annotation processor to the compiler, with the same version as the library. It runs at compile time only. If you use Lombok, list it here too:
+
+```xml
+<plugin>
+    <groupId>org.apache.maven.plugins</groupId>
+    <artifactId>maven-compiler-plugin</artifactId>
+    <configuration>
+        <annotationProcessorPaths>
+            <path>
+                <groupId>io.github.bgizdov</groupId>
+                <artifactId>firestore-mapper-processor</artifactId>
+                <version>2.3.0</version>
+            </path>
+        </annotationProcessorPaths>
+    </configuration>
+</plugin>
+```
+
+Gradle setup is in [getting started](docs/getting-started.md#add-the-annotation-processor).
 
 ## Requirements
 
@@ -23,56 +43,37 @@ The library does not bring `google-cloud-firestore` with it. Your application mu
 
 An entity (`@Data` is Lombok and generates the getters and setters; the library does not need Lombok, plain getters and setters work):
 
-<!-- snippet: Person.java#entity -->
+<!-- snippet: Book.java#book -->
 ```java
 @Data
-@Entity("person")
-public class Person {
+@Entity("book")
+public class Book {
 
     @Id
-    private String personId;
-    private String name;
-    private Integer age;
-
-    @CreateTime
-    private Date created;
-    @UpdateTime
-    private Date lastModified;
+    private String bookId;
+    private String title;
+    private Integer publishedYear;
+    private Map<String, String> notes;
 }
 ```
 
-Its metadata class, used to refer to fields in queries and updates:
-
-<!-- snippet: Person_.java#metadata -->
-```java
-@Metadata(Person.class)
-public class Person_ {
-
-    public static volatile Attribute<Person, String> personId;
-    public static volatile Attribute<Person, String> name;
-    public static volatile Attribute<Person, Integer> age;
-    public static volatile Attribute<Person, Date> created;
-    public static volatile Attribute<Person, Date> lastModified;
-}
-```
-
-Create the service, save a document, and run a query:
+The processor generates `Book_` next to it, with one attribute per field, such as `Book_.publishedYear`. Attributes name fields in queries and updates. Create the service, save a document, and run a query:
 
 <!-- snippet: QuickStart.java#quickstart -->
 ```java
 final Firestore firestore = FirestoreOptions.getDefaultInstance().getService();
-final PersistenceService service = PersistenceServiceFactory.create(firestore, "io.github.bgizdov.firestore.mapper.examples.entity");
+final PersistenceService service = PersistenceServiceFactory.create(firestore);
 
-final Person person = new Person();
-person.setName("Rohit");
-person.setAge(30);
-service.create(person);
+final Book book = new Book();
+book.setTitle("Dune");
+book.setPublishedYear(1965);
+service.create(book);
 
-final List<Person> adults = service.find(QueryBuilder.collection(Person.class).whereGreaterThan(Person_.age, 18));
-System.out.println(adults);
+final List<Book> classics = service.find(QueryBuilder.collection(Book.class).whereLessThan(Book_.publishedYear, 1970));
+System.out.println(classics);
 ```
 
-The second argument of `PersistenceServiceFactory.create` is the package that holds your entities and metadata classes. More examples, including sub-collections, transactions and batches, are in `firestore-mapper-examples`.
+Generated metadata classes fill themselves, so the factory needs no packages. Hand-written metadata classes still work: pass the packages that hold them to `PersistenceServiceFactory.create` (see [entities](docs/entities.md#metadata-classes)). More examples, including sub-collections, transactions and batches, are in `firestore-mapper-examples`.
 
 ## Documentation
 
