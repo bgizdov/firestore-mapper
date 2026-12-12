@@ -53,6 +53,7 @@
 
     <modules>
         <module>firestore-mapper</module>
+        <module>firestore-mapper-processor</module>
         <module>firestore-mapper-migration</module>
         <module>firestore-mapper-examples</module>
     </modules>

@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>io.github.bgizdov</groupId>
+        <artifactId>firestore-mapper-parent</artifactId>
+        <version>2.3.0</version>
+    </parent>
+
+    <artifactId>firestore-mapper-processor</artifactId>
+    <name>firestore-mapper-processor</name>
+    <description>Annotation processor that generates firestore-mapper metadata classes and checks entity declarations at compile time.</description>
+
+    <properties>
+        <coverage.check.skip>false</coverage.check.skip>
+    </properties>
+
+    <!-- no compile or runtime dependencies: the processor reads annotations by name, so it runs on the compiler's processor path alone -->
+    <dependencies>
+        <!-- test only: the in-memory compilations need the annotations and the classes generated code calls -->
+        <dependency>
+            <groupId>io.github.bgizdov</groupId>
+            <artifactId>firestore-mapper</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <!-- test only: the golden test compiles the examples' entities, which use Lombok annotations -->
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <version>${lombok.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.assertj</groupId>
+            <artifactId>assertj-core</artifactId>
+            <version>${assertj.version}</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <profiles>
+        <!-- the security profile runs with -DskipTests, so there is no coverage data and the 80% gate would fail; that profile checks security only -->
+        <profile>
+            <id>security</id>
+            <properties>
+                <coverage.check.skip>true</coverage.check.skip>
+            </properties>
+        </profile>
+    </profiles>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <configuration>
+                    <!-- the module must not run itself (or anything else) while it is compiled -->
+                    <proc>none</proc>
+                </configuration>
+                <executions>
+                    <!-- the tests use Lombok only as a classpath entry for in-memory compilations; nothing here needs processing -->
+                    <execution>
+                        <id>default-testCompile</id>
+                        <configuration>
+                            <proc>none</proc>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>check</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>check</goal>
+                        </goals>
+                        <configuration>
+                            <skip>${coverage.check.skip}</skip>
+                            <rules>
+                                <rule>
+                                    <element>BUNDLE</element>
+                                    <limits>
+                                        <limit>
+                                            <counter>LINE</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>0.80</minimum>
+                                        </limit>
+                                    </limits>
+                                </rule>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

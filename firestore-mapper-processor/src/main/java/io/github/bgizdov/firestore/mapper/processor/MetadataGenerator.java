@@ -1,0 +1,198 @@
+package io.github.bgizdov.firestore.mapper.processor;
+
+import javax.annotation.processing.AbstractProcessor;
+import javax.annotation.processing.FilerException;
+import javax.annotation.processing.ProcessingEnvironment;
+import javax.annotation.processing.RoundEnvironment;
+import javax.lang.model.SourceVersion;
+import javax.lang.model.element.Element;
+import javax.lang.model.element.Modifier;
+import javax.lang.model.element.TypeElement;
+import javax.lang.model.util.ElementFilter;
+import javax.lang.model.util.Elements;
+import javax.tools.Diagnostic;
+import javax.tools.FileObject;
+import javax.tools.JavaFileObject;
+import javax.tools.StandardLocation;
+import java.io.IOException;
+import java.io.Writer;
+import java.util.LinkedHashSet;
+import java.util.Set;
+
+/**
+ * Writes a metadata class for every {@code @Entity} class (the entity's simple name plus a suffix, {@code _} unless
+ * {@code -Afirestore.mapper.metadataSuffix} says otherwise, in the entity's package), and reports entity mistakes the
+ * library would only find at run time. Hand-written {@code @Metadata} classes are checked too, with warnings.
+ */
+public final class MetadataGenerator extends AbstractProcessor {
+
+    private static final String DEFAULT_SUFFIX = "_";
+
+    private Elements elements;
+    private EntityChecks entityChecks;
+    private MetadataChecks metadataChecks;
+    private MetadataSource metadataSource;
+    private String suffix;
+    private boolean suffixReported;
+    /** Entities whose class waits for a field type another processor has not generated yet. */
+    private final Set<String> pending = new LinkedHashSet<>();
+
+    @Override
+    public synchronized void init(final ProcessingEnvironment processingEnv) {
+        super.init(processingEnv);
+        elements = processingEnv.getElementUtils();
+        entityChecks = new EntityChecks(elements, processingEnv.getTypeUtils(), processingEnv.getMessager());
+        metadataChecks = new MetadataChecks(elements, processingEnv.getTypeUtils(), processingEnv.getMessager());
+        metadataSource = new MetadataSource(elements, processingEnv.getTypeUtils());
+        suffix = processingEnv.getOptions().containsKey(Names.SUFFIX_OPTION)
+                ? processingEnv.getOptions().get(Names.SUFFIX_OPTION) : DEFAULT_SUFFIX;
+    }
+
+    @Override
+    public Set<String> getSupportedAnnotationTypes() {
+        return Set.of(Names.ENTITY, Names.METADATA);
+    }
+
+    @Override
+    public Set<String> getSupportedOptions() {
+        return Set.of(Names.SUFFIX_OPTION);
+    }
+
+    @Override
+    public SourceVersion getSupportedSourceVersion() {
+        return SourceVersion.latestSupported();
+    }
+
+    @Override
+    public boolean process(final Set<? extends TypeElement> annotations, final RoundEnvironment round) {
+        if (!validSuffix(suffix)) {
+            if (!suffixReported) {
+                suffixReported = true;
+                processingEnv.getMessager().printMessage(Diagnostic.Kind.ERROR, "-A" + Names.SUFFIX_OPTION + "="
+                        + (suffix == null ? "" : suffix)
+                        + " is not valid: the suffix must be one or more characters allowed in a Java identifier");
+            }
+            return false;
+        }
+        final TypeElement metadata = elements.getTypeElement(Names.METADATA);
+        if (metadata != null) {
+            for (TypeElement type : ElementFilter.typesIn(round.getElementsAnnotatedWith(metadata))) {
+                metadataChecks.check(type);
+            }
+        }
+        retryPending(round.processingOver());
+        final TypeElement entity = elements.getTypeElement(Names.ENTITY);
+        if (entity != null) {
+            for (TypeElement type : ElementFilter.typesIn(round.getElementsAnnotatedWith(entity))) {
+                if (entityChecks.isClass(type)) {
+                    entityChecks.check(type);
+                    generate(type, round.processingOver());
+                }
+            }
+        }
+        return false;
+    }
+
+    private void retryPending(final boolean lastRound) {
+        final Set<String> waiting = new LinkedHashSet<>(pending);
+        pending.clear();
+        for (String name : waiting) {
+            final TypeElement type = elements.getTypeElement(name);
+            if (type != null) {
+                generate(type, lastRound);
+            }
+        }
+    }
+
+    private void generate(final TypeElement entity, final boolean lastRound) {
+        final String packageName = elements.getPackageOf(entity).getQualifiedName().toString();
+        final String simpleName = nestedName(entity) + suffix;
+        final String qualifiedName = packageName.isEmpty() ? simpleName : packageName + "." + simpleName;
+        if (isPrivate(entity)) {
+            warn("Not generating " + qualifiedName + ": entity " + entity.getQualifiedName()
+                    + " is private or nested in a private class", entity);
+            return;
+        }
+        final TypeElement existing = elements.getTypeElement(qualifiedName);
+        if (existing != null && !isOwnOutput(existing, packageName, simpleName)) {
+            warn("Not generating " + qualifiedName + " for entity " + entity.getQualifiedName()
+                    + ": a class with that name exists and was not generated by firestore-mapper-processor;"
+                    + " delete it to use the generated class", entity);
+            return;
+        }
+        final String source;
+        try {
+            source = metadataSource.render(entity, packageName, simpleName);
+        } catch (TypeWriter.UnresolvedTypeException e) {
+            if (lastRound) {
+                warn("Not generating " + qualifiedName + ": the field type " + e.getMessage() + " could not be resolved", entity);
+            } else {
+                pending.add(entity.getQualifiedName().toString());
+            }
+            return;
+        }
+        write(entity, qualifiedName, source);
+    }
+
+    private void write(final TypeElement entity, final String qualifiedName, final String source) {
+        try {
+            final JavaFileObject file = processingEnv.getFiler().createSourceFile(qualifiedName, entity);
+            try (Writer writer = file.openWriter()) {
+                writer.write(source);
+            }
+        } catch (FilerException e) {
+            warn("Not generating " + qualifiedName + ": " + e.getMessage() + "; a clean build regenerates it", entity);
+        } catch (IOException e) {
+            processingEnv.getMessager().printMessage(Diagnostic.Kind.ERROR,
+                    "Could not write " + qualifiedName + ": " + e.getMessage(), entity);
+        }
+    }
+
+    /**
+     * Whether an existing type with the generated name is this processor's output. In sources it carries
+     * {@code @Generated} naming the processor; compiled by an earlier build, that annotation is gone (it has source
+     * retention), so the source the processor left in the generated-sources directory is read instead.
+     */
+    private boolean isOwnOutput(final TypeElement existing, final String packageName, final String simpleName) {
+        if (Annotations.generatedByThisProcessor(existing)) {
+            return true;
+        }
+        try {
+            final FileObject previous = processingEnv.getFiler()
+                    .getResource(StandardLocation.SOURCE_OUTPUT, packageName, simpleName + ".java");
+            return previous.getCharContent(true).toString().contains(MetadataSource.OWN_MARKER);
+        } catch (IOException | IllegalArgumentException | IllegalStateException e) {
+            return false;
+        }
+    }
+
+    private static boolean validSuffix(final String suffix) {
+        return suffix != null && !suffix.isEmpty() && suffix.chars().allMatch(Character::isJavaIdentifierPart);
+    }
+
+    /** {@code Outer_Inner} for {@code Outer.Inner}; the simple name for a top-level class. */
+    private static String nestedName(final TypeElement type) {
+        final StringBuilder name = new StringBuilder(type.getSimpleName());
+        Element enclosing = type.getEnclosingElement();
+        while (enclosing instanceof TypeElement) {
+            name.insert(0, enclosing.getSimpleName() + "_");
+            enclosing = enclosing.getEnclosingElement();
+        }
+        return name.toString();
+    }
+
+    private static boolean isPrivate(final TypeElement type) {
+        Element current = type;
+        while (current instanceof TypeElement) {
+            if (current.getModifiers().contains(Modifier.PRIVATE)) {
+                return true;
+            }
+            current = current.getEnclosingElement();
+        }
+        return false;
+    }
+
+    private void warn(final String message, final Element element) {
+        processingEnv.getMessager().printMessage(Diagnostic.Kind.WARNING, message, element);
+    }
+}
