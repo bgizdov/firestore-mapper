@@ -16,6 +16,7 @@ import javax.tools.JavaFileObject;
 import javax.tools.StandardLocation;
 import java.io.IOException;
 import java.io.Writer;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
@@ -36,6 +37,8 @@ public final class MetadataGenerator extends AbstractProcessor {
     private boolean suffixReported;
     /** Entities whose class waits for a field type another processor has not generated yet. */
     private final Set<String> pending = new LinkedHashSet<>();
+    /** Top-level types compiled from source in this run, so a hand-written class is never taken for stale output. */
+    private final Set<String> sourceTypes = new HashSet<>();
 
     @Override
     public synchronized void init(final ProcessingEnvironment processingEnv) {
@@ -73,6 +76,9 @@ public final class MetadataGenerator extends AbstractProcessor {
                         + " is not valid: the suffix must be one or more characters allowed in a Java identifier");
             }
             return false;
+        }
+        for (TypeElement type : ElementFilter.typesIn(round.getRootElements())) {
+            sourceTypes.add(type.getQualifiedName().toString());
         }
         final TypeElement metadata = elements.getTypeElement(Names.METADATA);
         if (metadata != null) {
@@ -151,11 +157,15 @@ public final class MetadataGenerator extends AbstractProcessor {
     /**
      * Whether an existing type with the generated name is this processor's output. In sources it carries
      * {@code @Generated} naming the processor; compiled by an earlier build, that annotation is gone (it has source
-     * retention), so the source the processor left in the generated-sources directory is read instead.
+     * retention), so the source the processor left in the generated-sources directory is read instead; a class
+     * compiled from this run's sources without the annotation is always hand-written.
      */
     private boolean isOwnOutput(final TypeElement existing, final String packageName, final String simpleName) {
         if (Annotations.generatedByThisProcessor(existing)) {
             return true;
+        }
+        if (sourceTypes.contains(existing.getQualifiedName().toString())) {
+            return false;
         }
         try {
             final FileObject previous = processingEnv.getFiler()

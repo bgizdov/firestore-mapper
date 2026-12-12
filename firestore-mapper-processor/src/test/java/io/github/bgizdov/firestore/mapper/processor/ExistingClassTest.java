@@ -48,6 +48,23 @@ class ExistingClassTest {
     }
 
     @Test
+    void handWrittenClassInTheSourcesIsKeptEvenWhenAnEarlierBuildGeneratedOne() {
+        final InMemoryCompiler.Result earlier = InMemoryCompiler.create()
+                .source("com.example.Person", GenerationTest.PERSON)
+                .compile();
+
+        final InMemoryCompiler.Result result = InMemoryCompiler.create()
+                .previousSourceOutput("com.example.Person_", earlier.generated("com.example.Person_"))
+                .source("com.example.Person", GenerationTest.PERSON)
+                .source("com.example.Person_", HAND_WRITTEN)
+                .compile();
+
+        assertThat(result.success()).as(result.toString()).isTrue();
+        assertThat(result.generatedSources()).isEmpty();
+        assertThat(result.messages(Diagnostic.Kind.WARNING)).containsExactly(SKIP_WARNING);
+    }
+
+    @Test
     void handWrittenClassOnTheClasspathIsKeptAndReported(@TempDir final Path classes) throws IOException {
         final InMemoryCompiler.Result first = InMemoryCompiler.create().withoutProcessor()
                 .source("com.example.Person", GenerationTest.PERSON)
