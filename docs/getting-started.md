@@ -1,6 +1,6 @@
 # Getting started
 
-This page takes you from an empty project to one saved and one loaded document.
+This page takes you from an empty project to one saved, loaded and queried document.
 
 ## Requirements
 
@@ -13,7 +13,7 @@ This page takes you from an empty project to one saved and one loaded document.
 <dependency>
     <groupId>io.github.bgizdov</groupId>
     <artifactId>firestore-mapper</artifactId>
-    <version>2.2.0</version>
+    <version>2.3.0</version>
 </dependency>
 ```
 
@@ -40,58 +40,84 @@ firestore-mapper declares `google-cloud-firestore` as `provided`. It does not br
 </dependencies>
 ```
 
-## Write an entity and, if you need it, a metadata class
+## Add the annotation processor
+
+`firestore-mapper-processor` generates a metadata class for each entity when you compile. It is needed at compile time only. Use the same version as the library, because generated code calls library methods added in 2.3.0.
+
+With Maven, add it to the compiler's processor path. Setting `annotationProcessorPaths` turns off processor discovery on the class path, so list every processor you use, Lombok included:
+
+```xml
+<plugin>
+    <groupId>org.apache.maven.plugins</groupId>
+    <artifactId>maven-compiler-plugin</artifactId>
+    <configuration>
+        <annotationProcessorPaths>
+            <path>
+                <groupId>org.projectlombok</groupId>
+                <artifactId>lombok</artifactId>
+                <version>1.18.48</version>
+            </path>
+            <path>
+                <groupId>io.github.bgizdov</groupId>
+                <artifactId>firestore-mapper-processor</artifactId>
+                <version>2.3.0</version>
+            </path>
+        </annotationProcessorPaths>
+    </configuration>
+</plugin>
+```
+
+With Gradle:
+
+```groovy
+dependencies {
+    implementation 'io.github.bgizdov:firestore-mapper:2.3.0'
+    annotationProcessor 'io.github.bgizdov:firestore-mapper-processor:2.3.0'
+}
+```
+
+The processor is an aggregating incremental processor for Gradle. It reads fields, not getters, so it works next to Lombok in any order.
+
+## Write an entity
 
 An entity is a plain class with `@Entity` and an `@Id` field. The sample uses Lombok `@Data` for the getters and setters. The library does not need Lombok.
 
-<!-- snippet: Person.java#entity -->
+<!-- snippet: Book.java#book -->
 ```java
 @Data
-@Entity("person")
-public class Person {
+@Entity("book")
+public class Book {
 
     @Id
-    private String personId;
-    private String name;
-    private Integer age;
-
-    @CreateTime
-    private Date created;
-    @UpdateTime
-    private Date lastModified;
+    private String bookId;
+    private String title;
+    private Integer publishedYear;
+    private Map<String, String> notes;
 }
 ```
 
-`create` and `findById` need only the entity. To name fields in queries and updates, write a metadata class by hand. It holds an `Attribute` for each field you want to name, and you pass those attributes to queries and updates:
-
-<!-- snippet: Person_.java#metadata -->
-```java
-@Metadata(Person.class)
-public class Person_ {
-
-    public static volatile Attribute<Person, String> personId;
-    public static volatile Attribute<Person, String> name;
-    public static volatile Attribute<Person, Integer> age;
-    public static volatile Attribute<Person, Date> created;
-    public static volatile Attribute<Person, Date> lastModified;
-}
-```
-
-[Entities](entities.md) explains both classes in detail.
+When you compile, the processor writes `Book_` in the same package. It holds one attribute per field, such as `public static volatile Attribute<Book, Integer> publishedYear`, and a `MapAttribute` for `notes`. You pass these attributes to queries and updates. The processor also reports entity mistakes, such as a missing `@Id`, as compile errors. [Entities](entities.md#metadata-classes) explains the metadata classes and the checks.
 
 ## Create the service
 
-Build a `PersistenceService` from a `Firestore` instance. Give the factory the packages that hold your metadata classes:
+Build a `PersistenceService` from a `Firestore` instance:
 
 <!-- snippet: GettingStartedExamples.java#create-service -->
 ```java
 final Firestore firestore = FirestoreOptions.getDefaultInstance().getService();
-final PersistenceService service = PersistenceServiceFactory.create(firestore, "io.github.bgizdov.firestore.mapper.examples.entity");
+final PersistenceService service = PersistenceServiceFactory.create(firestore);
 ```
 
 `FirestoreOptions.getDefaultInstance()` uses Application Default Credentials and takes the project from the environment. To use another project or other credentials, build the options yourself.
 
-The factory scans those packages for classes annotated with `@Metadata` and fills their `Attribute` fields. Do this once, when the application starts, before you use any metadata class. The `@EnableMetadata` annotation is not read by the library, so you do not need it.
+Generated metadata classes fill their attributes themselves when they are first used, so the factory needs no packages. If you also have metadata classes written by hand, give the factory the packages that hold them:
+
+<!-- snippet: GettingStartedExamples.java#create-service-packages -->
+```java
+final PersistenceService service = PersistenceServiceFactory.create(firestore, "io.github.bgizdov.firestore.mapper.examples.entity");
+```
+
+The factory scans those packages for classes annotated with `@Metadata` and fills their `Attribute` fields. Do this once, when the application starts, before you use any hand-written metadata class. The `@EnableMetadata` annotation is not read by the library, so you do not need it.
 
 ## Save and load a document
 
@@ -99,16 +125,26 @@ The factory scans those packages for classes annotated with `@Metadata` and fill
 
 <!-- snippet: GettingStartedExamples.java#create-and-find -->
 ```java
-final Person person = new Person();
-person.setName("Ada");
-person.setAge(36);
-final Person created = service.create(person);
+final Book book = new Book();
+book.setTitle("Dune");
+book.setPublishedYear(1965);
+final Book created = service.create(book);
 
-final Optional<Person> found = service.findById(
-        QueryBuilder.collection(Person.class).withId(created.getPersonId()));
+final Optional<Book> found = service.findById(
+        QueryBuilder.collection(Book.class).withId(created.getBookId()));
 ```
 
-`create` also fills the `@CreateTime` and `@UpdateTime` fields. If a document with the same id already exists, `create` throws a `PersistenceException`.
+`create` also fills `@CreateTime` and `@UpdateTime` fields, if the entity has them. If a document with the same id already exists, `create` throws a `PersistenceException`.
+
+Query and update by attribute:
+
+<!-- snippet: GettingStartedExamples.java#query-and-update -->
+```java
+final List<Book> dune = service.find(QueryBuilder.collection(Book.class).whereEqualTo(Book_.title, "Dune"));
+
+service.update(UpdateAttribute.<Book, String, String>withKeys(Book_.bookId, dune.get(0).getBookId())
+        .update(Book_.publishedYear, 1966));
+```
 
 ## Run against the emulator
 
@@ -122,7 +158,7 @@ final Firestore firestore = FirestoreOptions.newBuilder()
         .setCredentials(NoCredentials.getInstance())
         .build()
         .getService();
-final PersistenceService service = PersistenceServiceFactory.create(firestore, "io.github.bgizdov.firestore.mapper.examples.entity");
+final PersistenceService service = PersistenceServiceFactory.create(firestore);
 ```
 
 The library's own integration tests run this way, against the Firestore emulator in a container.
