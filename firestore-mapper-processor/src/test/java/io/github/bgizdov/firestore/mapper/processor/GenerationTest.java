@@ -562,6 +562,43 @@ class GenerationTest {
         assertThat(result.generatedSources()).isEmpty();
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource(delimiter = '|', value = {
+            "requires firestore.mapper;|false",
+            "requires firestore.mapper; requires static java.compiler;|true",
+            "requires firestore.mapper; requires java.se;|true"})
+    void namedModuleGetsGeneratedOnlyWhenItReadsJavaCompiler(final String requires, final boolean annotated,
+                                                             @org.junit.jupiter.api.io.TempDir final java.nio.file.Path dir)
+            throws Exception {
+        final InMemoryCompiler.Result result = InMemoryCompiler.create()
+                .libraryOnModulePath(dir)
+                .source("module-info", "module com.acme { " + requires + " }\n")
+                .source("com.acme.Emp", """
+                        package com.acme;
+
+                        import io.github.bgizdov.firestore.mapper.entity.Entity;
+                        import io.github.bgizdov.firestore.mapper.entity.Id;
+
+                        @Entity("emps")
+                        public class Emp {
+                            @Id private String id;
+                        }
+                        """)
+                .compile();
+
+        assertThat(result.success()).as(result.toString()).isTrue();
+        assertThat(result.diagnostics()).isEmpty();
+        final String source = result.generated("com.acme.Emp_");
+        if (annotated) {
+            assertThat(source).contains("import javax.annotation.processing.Generated;\n",
+                    "@Generated(\"io.github.bgizdov.firestore.mapper.processor.MetadataGenerator\")\n@Metadata");
+        } else {
+            assertThat(source).doesNotContain("import javax.annotation.processing.Generated;")
+                    .contains("// Generated(\"io.github.bgizdov.firestore.mapper.processor.MetadataGenerator\"):"
+                            + " @Generated is left out because module com.acme does not read java.compiler\n@Metadata(Emp.class)\n");
+        }
+    }
+
     static List<String> attributeLines(final String source) {
         final Matcher matcher = Pattern.compile("public static volatile (.+);").matcher(source);
         final List<String> lines = new java.util.ArrayList<>();

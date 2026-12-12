@@ -42,6 +42,7 @@ final class InMemoryCompiler {
     private final Map<String, String> sourcePath = new LinkedHashMap<>();
     private final List<String> options = new ArrayList<>();
     private final List<Path> classpath = new ArrayList<>();
+    private final List<Path> modulePath = new ArrayList<>();
     private final List<Processor> otherProcessors = new ArrayList<>();
     private boolean runProcessor = true;
 
@@ -65,6 +66,27 @@ final class InMemoryCompiler {
     InMemoryCompiler classpath(final Path entry) {
         classpath.add(entry);
         return this;
+    }
+
+    /** Moves the library from the class path to the module path, for sources with a {@code module-info}. */
+    InMemoryCompiler libraryOnModulePath(final Path workDir) {
+        final Path library = classpath.remove(0);
+        modulePath.add(Files.isDirectory(library) ? jar(library, workDir.resolve("firestore-mapper.jar")) : library);
+        return this;
+    }
+
+    private static Path jar(final Path classes, final Path target) {
+        try (java.util.jar.JarOutputStream out = new java.util.jar.JarOutputStream(Files.newOutputStream(target));
+             java.util.stream.Stream<Path> files = Files.walk(classes)) {
+            for (Path file : (Iterable<Path>) files.filter(Files::isRegularFile)::iterator) {
+                out.putNextEntry(new java.util.jar.JarEntry(classes.relativize(file).toString().replace('\\', '/')));
+                Files.copy(file, out);
+                out.closeEntry();
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return target;
     }
 
     InMemoryCompiler classpathOf(final Class<?> type) {
@@ -100,6 +122,9 @@ final class InMemoryCompiler {
         final StandardJavaFileManager standard = compiler.getStandardFileManager(diagnostics, Locale.ROOT, StandardCharsets.UTF_8);
         try {
             standard.setLocationFromPaths(StandardLocation.CLASS_PATH, classpath);
+            if (!modulePath.isEmpty()) {
+                standard.setLocationFromPaths(StandardLocation.MODULE_PATH, modulePath);
+            }
             if (!sourcePath.isEmpty()) {
                 final Path dir = Files.createTempDirectory("sourcepath");
                 for (Map.Entry<String, String> file : sourcePath.entrySet()) {

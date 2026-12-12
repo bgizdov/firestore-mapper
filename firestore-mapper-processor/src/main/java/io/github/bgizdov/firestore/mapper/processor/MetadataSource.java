@@ -1,6 +1,7 @@
 package io.github.bgizdov.firestore.mapper.processor;
 
 import javax.lang.model.element.Modifier;
+import javax.lang.model.element.ModuleElement;
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.element.VariableElement;
 import javax.lang.model.type.DeclaredType;
@@ -9,7 +10,11 @@ import javax.lang.model.type.TypeMirror;
 import javax.lang.model.util.ElementFilter;
 import javax.lang.model.util.Elements;
 import javax.lang.model.util.Types;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -19,10 +24,13 @@ import java.util.stream.Collectors;
 final class MetadataSource {
 
     /**
-     * What every generated source contains, {@code @Generated} naming this processor, simple or qualified; it is how
-     * the processor recognizes its own output in the generated-sources directory.
+     * What every generated source contains, {@code @Generated} naming this processor, simple or qualified, or a
+     * comment holding the same text where {@code @Generated} cannot be used; it is how the processor recognizes its
+     * own output in the generated-sources directory.
      */
     static final String OWN_MARKER = "Generated(\"" + Names.GENERATOR + "\")";
+
+    private static final String JAVA_COMPILER = "java.compiler";
 
     private final Elements elements;
     private final Types types;
@@ -39,7 +47,9 @@ final class MetadataSource {
                 .filter(f -> !f.getModifiers().contains(Modifier.STATIC))
                 .collect(Collectors.toList());
 
-        final String generated = writer.reference(Names.GENERATED);
+        final ModuleElement module = elements.getModuleOf(entity);
+        final boolean annotate = readsJavaCompiler(module);
+        final String generated = annotate ? writer.reference(Names.GENERATED) : null;
         final String metadata = writer.reference(Names.METADATA);
         final String entityName = writer.reference(entity);
 
@@ -76,9 +86,14 @@ final class MetadataSource {
         for (String imported : writer.imports()) {
             source.append("import ").append(imported).append(";\n");
         }
-        source.append('\n')
-                .append('@').append(generated).append(OWN_MARKER.substring("Generated".length())).append('\n')
-                .append('@').append(metadata).append('(').append(entityName).append(".class)\n")
+        source.append('\n');
+        if (annotate) {
+            source.append('@').append(generated).append(OWN_MARKER.substring("Generated".length())).append('\n');
+        } else {
+            source.append("// ").append(OWN_MARKER).append(": @Generated is left out because module ")
+                    .append(module.getQualifiedName()).append(" does not read java.compiler\n");
+        }
+        source.append('@').append(metadata).append('(').append(entityName).append(".class)\n")
                 .append("public final class ").append(simpleName).append(" {\n\n");
         if (!fields.isEmpty()) {
             source.append(declarations).append('\n')
@@ -88,6 +103,34 @@ final class MetadataSource {
                 .append("    }\n")
                 .append("}\n");
         return source.toString();
+    }
+
+    /**
+     * Whether code in the module can use {@code javax.annotation.processing.Generated}: always in the unnamed module,
+     * and in a named one when it requires {@code java.compiler}, directly or through {@code requires transitive}.
+     */
+    private static boolean readsJavaCompiler(final ModuleElement module) {
+        if (module == null || module.isUnnamed()) {
+            return true;
+        }
+        final Deque<ModuleElement> queue = new ArrayDeque<>();
+        ElementFilter.requiresIn(module.getDirectives()).forEach(r -> queue.add(r.getDependency()));
+        final Set<String> seen = new HashSet<>();
+        while (!queue.isEmpty()) {
+            final ModuleElement current = queue.poll();
+            if (current == null || !seen.add(current.getQualifiedName().toString())) {
+                continue;
+            }
+            if (current.getQualifiedName().contentEquals(JAVA_COMPILER)) {
+                return true;
+            }
+            for (ModuleElement.RequiresDirective requires : ElementFilter.requiresIn(current.getDirectives())) {
+                if (requires.isTransitive()) {
+                    queue.add(requires.getDependency());
+                }
+            }
+        }
+        return false;
     }
 
     /** The key and value types of a {@code java.util.Map<String, V>} field, or null for any other type. */
