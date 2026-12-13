@@ -11,6 +11,8 @@ import io.github.bgizdov.firestore.mapper.PersistenceService;
 import io.github.bgizdov.firestore.mapper.exception.PersistenceException;
 import io.github.bgizdov.firestore.mapper.it.entity.LiteralParentEmployee;
 import io.github.bgizdov.firestore.mapper.it.entity.PrefixedEmployee;
+import io.github.bgizdov.firestore.mapper.it.entity.Product;
+import io.github.bgizdov.firestore.mapper.it.entity.Product_;
 import io.github.bgizdov.firestore.mapper.it.entity.PrefixedPerson;
 import io.github.bgizdov.firestore.mapper.it.entity.PrefixedEmployee_;
 import io.github.bgizdov.firestore.mapper.it.entity.PrefixedPerson_;
@@ -30,8 +32,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
 
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -258,6 +262,65 @@ class NamingAndPrefixIT extends EmulatorTestSupport {
         assertThatThrownBy(() -> service.updateFields(employeeKeys("p1", "missing"), "salary", 1))
             .isExactlyInstanceOf(PersistenceException.class);
         assertThat(rawDocument("fu_person/p1/fu_employee/missing")).isNull();
+    }
+
+    @Test
+    void collectionPrefixUpdateFieldsByKeysStoresADateAsATimestamp() {
+        service.create(employee("p1", "e1"));
+        final Date joined = new Date(1_700_000_000_000L);
+
+        service.updateFields(employeeKeys("p1", "e1"), "joiningDate", joined);
+
+        final Map<String, Object> raw = rawDocument("fu_person/p1/fu_employee/e1");
+        assertThat(raw.get("joining_date")).isEqualTo(Timestamp.of(joined));
+        assertThat(raw).doesNotContainKey("joiningDate");
+    }
+
+    @Test
+    void updateFieldsByKeysStoresAnInstantAsATimestamp() {
+        final Product product = new Product();
+        product.setId("pr1");
+        service.create(product);
+        final Instant released = Instant.parse("2024-03-01T10:15:30Z");
+
+        service.updateFields(List.of(AttributeValue.of(Product_.id, "pr1")), "releasedAt", released);
+
+        assertThat(rawDocument("product/pr1").get("released_at")).isEqualTo(Timestamp.ofTimeSecondsAndNanos(
+            released.getEpochSecond(), released.getNano()));
+    }
+
+    @Test
+    void collectionPrefixUpdateFieldsByKeysFailsWithAMissingIdOrParentKey() {
+        service.create(employee("p1", "e1"));
+
+        assertThatThrownBy(() -> service.updateFields(
+            List.of(AttributeValue.of(PrefixedEmployee_.personId, "p1")), "salary", 1))
+            .isExactlyInstanceOf(PersistenceException.class);
+        assertThatThrownBy(() -> service.updateFields(
+            List.of(AttributeValue.of(PrefixedEmployee_.employeeId, "e1")), "salary", 1))
+            .isExactlyInstanceOf(PersistenceException.class);
+        assertThat(rawDocument("fu_person/p1/fu_employee/e1").get("salary")).isEqualTo(10L);
+    }
+
+    @Test
+    void updateFieldsByKeysRejectsANameThatIsNotAStoredProperty() {
+        service.create(audit("a1", "x"));
+
+        assertThatThrownBy(() -> service.updateFields(
+            List.of(AttributeValue.of(SnakeAudit_.id, "a1")), "displayNam", "y"))
+            .isExactlyInstanceOf(IllegalArgumentException.class).hasMessageContaining("displayNam");
+    }
+
+    @Test
+    void aGeneratedIdIsStoredUnderTheTranslatedKeyOnly() {
+        final PrefixedPerson created = new PrefixedPerson();
+        created.setName("Generated");
+
+        service.create(created);
+
+        assertThat(created.getPersonId()).isNotBlank();
+        final Map<String, Object> raw = rawDocument("person/" + created.getPersonId());
+        assertThat(raw).containsEntry("person_id", created.getPersonId()).doesNotContainKey("personId");
     }
 
     @Test

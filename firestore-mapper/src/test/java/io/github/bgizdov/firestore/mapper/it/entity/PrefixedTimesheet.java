@@ -6,7 +6,7 @@ import io.github.bgizdov.firestore.mapper.entity.IdReference;
 import io.github.bgizdov.firestore.mapper.entity.Parent;
 import lombok.Data;
 
-/** Three levels of class parents: person/{personId}/employee/{employeeId}/timesheet/{timesheetId}. */
+/** Three levels of class parents: {prefix}person/{personId}/{prefix}employee/{employeeId}/{prefix}timesheet/{timesheetId}. */
 @Data
 @Entity("timesheet")
 public class PrefixedTimesheet {

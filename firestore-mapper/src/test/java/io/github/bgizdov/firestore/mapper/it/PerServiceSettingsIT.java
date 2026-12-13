@@ -19,7 +19,12 @@ import io.github.bgizdov.firestore.mapper.query.Page;
 import io.github.bgizdov.firestore.mapper.query.Query;
 import io.github.bgizdov.firestore.mapper.util.PropertyNamingStrategies;
 import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -198,5 +203,41 @@ class PerServiceSettingsIT extends EmulatorTestSupport {
         assertThat(rawDocument("fu_person/p1")).containsEntry("age", 31L).containsKey("last_modified");
         assertThat(snake.findById(collection(PrefixedPerson.class).withId("p1")).orElseThrow().getAge()).isEqualTo(31);
         assertThat(rawDocument("person/p1")).isNull();
+    }
+
+    /** Two services with different settings write and read the same class from parallel threads. */
+    @Test
+    void twoServicesWorkFromConcurrentThreads() throws Exception {
+        final int perService = 50;
+        final ExecutorService executor = Executors.newFixedThreadPool(8);
+        try {
+            final List<Future<?>> tasks = new ArrayList<>();
+            for (int i = 0; i < perService; i++) {
+                final String id = "c" + i;
+                final int age = i;
+                tasks.add(executor.submit(() -> {
+                    snake.create(person(id, "Snake" + age, age));
+                    assertThat(snake.findById(collection(PrefixedPerson.class).withId(id)).orElseThrow().getName())
+                        .isEqualTo("Snake" + age);
+                }));
+                tasks.add(executor.submit(() -> {
+                    plain.create(person(id, "Plain" + age, age));
+                    assertThat(plain.findById(collection(PrefixedPerson.class).withId(id)).orElseThrow().getName())
+                        .isEqualTo("Plain" + age);
+                }));
+            }
+            for (final Future<?> task : tasks) {
+                task.get(60, TimeUnit.SECONDS);
+            }
+        } finally {
+            executor.shutdownNow();
+        }
+
+        for (int i = 0; i < perService; i++) {
+            assertThat(rawDocument("fu_person/c" + i)).containsEntry("person_id", "c" + i)
+                .containsEntry("name", "Snake" + i).doesNotContainKey("personId");
+            assertThat(rawDocument("person/c" + i)).containsEntry("personId", "c" + i)
+                .containsEntry("name", "Plain" + i).doesNotContainKey("person_id");
+        }
     }
 }
