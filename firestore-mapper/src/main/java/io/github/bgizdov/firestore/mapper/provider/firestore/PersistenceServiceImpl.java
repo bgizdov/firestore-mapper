@@ -178,6 +178,7 @@ class PersistenceServiceImpl implements PersistenceService {
 
     @Override
     public <T> WriteResult set(final T entity, final Attribute<T, ?> attribute) {
+        Attributes.requireFilled(attribute);
         final DocumentReference documentReference = getDocumentReference(entity);
         final BeanMapper<T> beanMapper = ClassMapper.getBeanMapper(getClass(entity));
         // the merge field must match the key beanMapper.serialize writes

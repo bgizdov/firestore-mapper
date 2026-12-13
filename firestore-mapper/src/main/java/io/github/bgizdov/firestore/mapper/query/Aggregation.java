@@ -3,6 +3,7 @@ package io.github.bgizdov.firestore.mapper.query;
 import com.google.cloud.firestore.AggregateField;
 import com.google.cloud.firestore.AggregateQuerySnapshot;
 import io.github.bgizdov.firestore.mapper.metadata.Attribute;
+import io.github.bgizdov.firestore.mapper.metadata.Attributes;
 import io.github.bgizdov.firestore.mapper.provider.firestore.EntityHelper;
 import io.github.bgizdov.firestore.mapper.util.AggregationAccess;
 import io.github.bgizdov.firestore.mapper.util.BeanMapper;
@@ -77,7 +78,7 @@ public final class Aggregation<T, R> {
     }
 
     private static <T> Attribute<T, ? extends Number> checked(final Attribute<T, ? extends Number> attribute) {
-        Objects.requireNonNull(attribute, "attribute");
+        Attributes.requireFilled(attribute);
         final BeanMapper<T> mapper = ClassMapper.getBeanMapper(attribute.getDeclaringType());
         mapper.requireNotVersion(attribute.getName());
         final boolean converted = mapper.converterFor(attribute.getName()).isPresent();

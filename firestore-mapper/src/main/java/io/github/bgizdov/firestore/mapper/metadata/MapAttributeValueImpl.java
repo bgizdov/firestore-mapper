@@ -14,7 +14,7 @@ class MapAttributeValueImpl<T, K, V> implements MapAttributeValue<T, K, V> {
     private final boolean keyUpdate;
 
     MapAttributeValueImpl(final Attribute<T, Map<K, V>> attribute, final K key, final Value value) {
-        this.attribute = attribute;
+        this.attribute = Attributes.requireFilled(attribute);
         this.key = key;
         this.mapValue = value;
         this.attributeValue = null;
@@ -22,7 +22,7 @@ class MapAttributeValueImpl<T, K, V> implements MapAttributeValue<T, K, V> {
     }
 
     MapAttributeValueImpl(final Attribute<T, Map<K, V>> attribute, final Value value) {
-        this.attribute = attribute;
+        this.attribute = Attributes.requireFilled(attribute);
         this.key = null;
         this.mapValue = null;
         this.attributeValue = value;

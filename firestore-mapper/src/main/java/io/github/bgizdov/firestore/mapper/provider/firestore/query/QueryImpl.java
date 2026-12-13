@@ -6,6 +6,7 @@ import static com.google.cloud.firestore.Query.Direction.DESCENDING;
 import com.google.cloud.firestore.DocumentSnapshot;
 import com.google.cloud.firestore.Filter;
 import io.github.bgizdov.firestore.mapper.metadata.Attribute;
+import io.github.bgizdov.firestore.mapper.metadata.Attributes;
 import io.github.bgizdov.firestore.mapper.metadata.MapAttribute;
 import io.github.bgizdov.firestore.mapper.provider.firestore.EntityHelper;
 import io.github.bgizdov.firestore.mapper.query.Projection;
@@ -168,7 +169,7 @@ abstract class QueryImpl<T> implements Query<T> {
     }
 
     private <X> BeanMapper<T> beanMapper(Attribute<T, X> field) {
-        return ClassMapper.getBeanMapper(field.getDeclaringType());
+        return ClassMapper.getBeanMapper(Attributes.requireFilled(field).getDeclaringType());
     }
 
     private <X> Object filterValue(Attribute<T, X> field, Object value) {
