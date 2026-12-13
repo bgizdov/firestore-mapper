@@ -2,16 +2,19 @@
 
 These are behaviours of 2.3.0 that can surprise you. Most are pinned by a test, so they will not change unnoticed. Where a workaround exists, it is given. Each item links to the page that covers it in detail.
 
+## Upgrading from 2.x
+
+- **A prefixed child is stored under its prefixed parent.** With a collection prefix, a child declared with `@Parent(X.class)` is now written to and read from `fu_person/p1/fu_employee/e1`, at any depth. In 2.x the parent segment (and every class-named ancestor) was left unprefixed: `person/p1/fu_employee/e1`. A child that names its parent by a literal collection, such as `@Parent(collection = "fu_person")`, stays where it was, so apps that used that as a workaround see no change. Without a prefix nothing changes. Documents written by 2.x under the old path are not found by 3.0: `findById` and `subCollection` return nothing, `set` and `create` write a second copy at the new path, and `delete` removes nothing. `collectionGroup` still sees both, because the collection id is the same. Move the data before you run 3.0 writers. See [naming and prefix](naming-and-prefix.md#collection-prefix) and [sub-collections](sub-collections.md).
+- **Paths you built by hand for prefixed children change too.** `updateFields(path, ...)` and `update(path, field, value)` still take a literal path, so `person/p1/fu_employee/e1` must become `fu_person/p1/fu_employee/e1`. The old path fails with a `PersistenceException` (not found), not silently. The new key-based overloads build the path for you.
+- **New abstract methods.** `PersistenceService` gained `updateFields(List<AttributeValue<T, ?>> keys, String field, Object value)` and `updateFields(keys, Map)`. `WriteBatch`, and so `Transaction`, gained `update(keys, field, value)`. A class of your own that implements these interfaces no longer compiles until it adds them. See [writing](writing.md#updatefields).
+- **`QueryBuilder.getPath()` and `EntityHelper.getDocumentPath` return the new path** for a prefixed child. Page tokens issued by 2.x for a prefixed child hold the old paths and may not resume under 3.0; start the listing again.
+
 ## Upgrading from 2.1.1
 
 - **`Instant` changes shape.** Before 2.2.0 an `Instant` field was written as a map `{epochSecond, nano}`. 2.2.0 writes a Firestore `Timestamp` and reads that. Documents written earlier keep the old shape, so migrate them before reading them into an `Instant` field. See [types and polymorphism](types-and-polymorphism.md#instant).
 - **Records nested in entities are stored as their components.** 2.1.1 stored a record field, list element or map value as an empty map `{}`. 2.2.0 writes its components and reads them back. Documents written by 2.1.1 hold `{}`, which has no components to read. See [types and polymorphism](types-and-polymorphism.md#records).
 - **`BigDecimal` values in `Attribute` filters are sent as doubles.** 2.1.1 passed the `BigDecimal` through, so the filter never matched the stored doubles. 2.2.0 converts it with the same exact-double rule as writes, so it now matches. A value that is not an exact double throws an `EntityDeclarationException` at the `where` call. See [querying](querying.md#conditions).
 - **New abstract methods.** `PersistenceService` gained `find(Projection)`, the four `page` methods, `sum`, `average` and `aggregate`. `Query` gained `project`. A class of your own that implements either interface no longer compiles until it adds them.
-
-## Reading and paths
-
-- **A prefixed child is stored under its parent's unprefixed path.** With a collection prefix, a child declared with `@Parent(X.class)` is written to `person/p1/fu_employee/e1`: only the child's own collection gets the prefix. `subCollection` reads that same path, as do `QueryBuilder.withKeys(...)` and `collectionGroup`. A child that names its parent by a literal collection, such as `@Parent(collection = "fu_person")`, is written to and read from that literal path, as before. This path may change in 3.0. See [naming and prefix](naming-and-prefix.md#collection-prefix).
 
 ## Writing
 
@@ -22,7 +25,7 @@ These are behaviours of 2.3.0 that can surprise you. Most are pinned by a test, 
 - **Batch and transaction `set(entity)` write the create time as `null`** unless the entity already carries one. Load the entity first and pass that one in. See [transactions and batches](transactions-and-batches.md#create-and-update-times).
 - **`create` with a generated id stores the id field as `null`.** The id is only in the document path and on the returned entity. See [writing](writing.md#create).
 - **`update(UpdateAttribute)` with a map entry or a `ValuePath` replaces the whole top-level field.** To change one key and keep the rest, use `set(SetAttribute)`. See [writing](writing.md#updateupdateattribute).
-- **`updateFields(path, ...)` takes a literal document path.** The collection prefix is not applied, so include it yourself. See [writing](writing.md#updatefields).
+- **`updateFields(path, ...)` takes a literal document path.** The collection prefix is not applied, so include it yourself, or use the key-based `updateFields(keys, ...)`, which applies it. See [writing](writing.md#updatefields).
 
 ## Types
 

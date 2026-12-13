@@ -6,6 +6,11 @@ import io.github.bgizdov.firestore.mapper.entity.TestChildClass;
 import io.github.bgizdov.firestore.mapper.entity.TestChildClass_;
 import io.github.bgizdov.firestore.mapper.entity.TestClass;
 import io.github.bgizdov.firestore.mapper.entity.TestClass_;
+import io.github.bgizdov.firestore.mapper.entity.TestItemClass;
+import io.github.bgizdov.firestore.mapper.entity.TestItemClass_;
+import io.github.bgizdov.firestore.mapper.entity.TestSubItemClass;
+import io.github.bgizdov.firestore.mapper.entity.TestSubItemClass_;
+import io.github.bgizdov.firestore.mapper.metadata.AttributeValue;
 import io.github.bgizdov.firestore.mapper.metadata.MetadataProcessor;
 import io.github.bgizdov.firestore.mapper.metadata.RemoveAttribute;
 import io.github.bgizdov.firestore.mapper.metadata.SetAttribute;
@@ -13,6 +18,9 @@ import io.github.bgizdov.firestore.mapper.metadata.UpdateAttribute;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+
+import java.util.Arrays;
+import java.util.List;
 
 /**
  * Attribute-keyed writes (SetAttribute, UpdateAttribute, RemoveAttribute) build their document
@@ -65,6 +73,30 @@ class EntityHelperImplPrefixTest {
         assertEquals(entityHelper.getDocumentPath(entity), setPath);
         assertEquals(entityHelper.getDocumentPath(entity), updatePath);
         assertEquals(entityHelper.getDocumentPath(entity), removePath);
+    }
+
+    @Test
+    void classNamedParentsArePrefixedInTheEntityAndKeyPath() {
+        final TestItemClass item = new TestItemClass();
+        item.setId("i1");
+        item.setTestId("t1");
+        final TestSubItemClass sub = new TestSubItemClass();
+        sub.setId("s1");
+        sub.setItemId("i1");
+        sub.setTestId("t1");
+
+        final List<AttributeValue<TestItemClass, ?>> itemKeys = Arrays.asList(
+                AttributeValue.of(TestItemClass_.testId, "t1"), AttributeValue.of(TestItemClass_.id, "i1"));
+        final List<AttributeValue<TestSubItemClass, ?>> subKeys = Arrays.asList(
+                AttributeValue.of(TestSubItemClass_.testId, "t1"), AttributeValue.of(TestSubItemClass_.itemId, "i1"),
+                AttributeValue.of(TestSubItemClass_.id, "s1"));
+
+        assertEquals("pre_test/t1/pre_item/i1", entityHelper.getDocumentPath(item));
+        assertEquals("pre_test/t1/pre_item/i1", entityHelper.getDocumentPath(itemKeys));
+        assertEquals("pre_test/t1/pre_item", entityHelper.getCollectionPath(item));
+        assertEquals("pre_test/t1/pre_item", entityHelper.getCollectionPath(itemKeys));
+        assertEquals("pre_test/t1/pre_item/i1/pre_sub/s1", entityHelper.getDocumentPath(sub));
+        assertEquals("pre_test/t1/pre_item/i1/pre_sub/s1", entityHelper.getDocumentPath(subKeys));
     }
 
     @Test

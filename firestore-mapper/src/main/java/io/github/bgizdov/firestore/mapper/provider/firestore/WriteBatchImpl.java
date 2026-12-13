@@ -20,6 +20,7 @@ import io.github.bgizdov.firestore.mapper.util.BeanMapper;
 import io.github.bgizdov.firestore.mapper.util.ClassMapper;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
@@ -151,6 +152,13 @@ public class WriteBatchImpl implements WriteBatch {
     public void update(final String path, final String field, final Object value) {
         final DocumentReference document = firestore.document(path);
         updateBuilder.update(document, field, value);
+        writeCount++;
+    }
+
+    @Override
+    public <T> void update(final List<AttributeValue<T, ?>> keys, final String field, final Object value) {
+        final DocumentReference document = firestore.document(entityHelper.getDocumentPath(keys));
+        updateBuilder.update(document, attributeValueHelper.storedFields(keys, Collections.singletonMap(field, value)));
         writeCount++;
     }
 

@@ -199,7 +199,8 @@ public class EntityHelperImpl implements EntityHelper {
             }
         } else {
             final BeanMapper<?> beanMapper = ClassMapper.getBeanMapper(mappedClassField.getMappedClass());
-            value = beanMapper.getEntity().value();
+            // a class-named segment is the collection that class is stored in: prefixed like the entity's own
+            value = collectionNamePrefix + beanMapper.getEntity().value();
         }
         return value;
     }

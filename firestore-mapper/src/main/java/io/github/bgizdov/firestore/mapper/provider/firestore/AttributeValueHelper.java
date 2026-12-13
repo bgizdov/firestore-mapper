@@ -83,6 +83,25 @@ public class AttributeValueHelper {
         return ClassMapper.getBeanMapper(declaringClass).storedName(javaName);
     }
 
+    /**
+     * The fields of a key-based {@code updateFields} in their stored form: each top-level name is a Java
+     * property name of the class the keys belong to, translated to its stored name. A name that is a
+     * stored property of the class also has its value converted the way {@code set(entity)} converts it.
+     */
+    public <T> Map<String, Object> storedFields(final List<AttributeValue<T, ?>> keys,
+                                                final Map<String, Object> fields) {
+        final BeanMapper<T> beanMapper = ClassMapper.getBeanMapper(getDeclaringClass(keys));
+        final Map<String, Object> result = new HashMap<>();
+        for (final Map.Entry<String, Object> entry : fields.entrySet()) {
+            final String name = entry.getKey();
+            final Object value = beanMapper.hasProperty(name)
+                    ? beanMapper.toStoredValue(name, entry.getValue())
+                    : ClassMapper.serialize(entry.getValue());
+            result.put(beanMapper.storedName(name), value);
+        }
+        return result;
+    }
+
     private <T> FieldPath toFieldPath(final AttributeValue<T, ?> attributeValue) {
         if (attributeValue instanceof MapAttributeValue) {
             final MapAttributeValue mapAttributeValue = (MapAttributeValue) attributeValue;

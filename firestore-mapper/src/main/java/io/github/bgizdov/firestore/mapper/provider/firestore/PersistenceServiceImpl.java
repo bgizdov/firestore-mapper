@@ -290,6 +290,21 @@ class PersistenceServiceImpl implements PersistenceService {
     }
 
     @Override
+    public <T> WriteResult updateFields(final List<AttributeValue<T, ?>> keys, final String field, final Object value) {
+        return updateFields(keys, Collections.singletonMap(field, value));
+    }
+
+    @Override
+    public <T> WriteResult updateFields(final List<AttributeValue<T, ?>> keys, final Map<String, Object> fields) {
+        try {
+            final DocumentReference document = firestore.document(entityHelper.getDocumentPath(keys));
+            return document.update(attributeValueHelper.storedFields(keys, fields)).get();
+        } catch (final Exception e) {
+            throw new PersistenceException(e);
+        }
+    }
+
+    @Override
     public WriteResult updateFields(final String path, final Map<String, Object> fields) {
         try {
             // Apply property naming strategy to convert field names (e.g., reactionsCount -> reactions_count)

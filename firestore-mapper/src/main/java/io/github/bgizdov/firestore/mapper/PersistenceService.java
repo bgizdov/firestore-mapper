@@ -3,6 +3,7 @@ package io.github.bgizdov.firestore.mapper;
 import com.google.cloud.firestore.DocumentSnapshot;
 import com.google.cloud.firestore.WriteResult;
 import io.github.bgizdov.firestore.mapper.metadata.Attribute;
+import io.github.bgizdov.firestore.mapper.metadata.AttributeValue;
 import io.github.bgizdov.firestore.mapper.metadata.RemoveAttribute;
 import io.github.bgizdov.firestore.mapper.metadata.SetAttribute;
 import io.github.bgizdov.firestore.mapper.metadata.UpdateAttribute;
@@ -37,7 +38,8 @@ public interface PersistenceService {
     WriteResult updateFields(String path, String field, Object value);
 
     /**
-     * Update multiple fields atomically using a custom document path.
+     * Update multiple fields atomically using a custom document path. The path is used literally: no
+     * collection prefix is added. To have the prefix applied, use {@link #updateFields(List, Map)}.
      * This is useful for subcollections where the path needs to be constructed manually.
      * Field names will be automatically converted using the PropertyNamingStrategy (e.g., reactionsCount -> reactions_count).
      * @param path Full document path (e.g. "fu_discussion/123/fu_post/456")
@@ -45,6 +47,23 @@ public interface PersistenceService {
      * @return WriteResult from the update operation
      */
     WriteResult updateFields(String path, Map<String, Object> fields);
+
+    /**
+     * Updates one field of the document named by its keys, like {@code update(UpdateAttribute)}: the
+     * collection prefix and the parent layout apply, so a prefixed child is found under its prefixed
+     * parent. The field is a Java property name of {@code T}; it is translated with the naming strategy.
+     * Neither timestamp is written.
+     *
+     * @param keys the {@code @Id} and every {@code @Parent} / {@code @IdReference} value of the entity
+     * @return WriteResult from the update operation
+     */
+    <T> WriteResult updateFields(List<AttributeValue<T, ?>> keys, String field, Object value);
+
+    /**
+     * Updates several fields of the document named by its keys in one call. Same path and name rules as
+     * {@link #updateFields(List, String, Object)}; the map keys are Java property names of {@code T}.
+     */
+    <T> WriteResult updateFields(List<AttributeValue<T, ?>> keys, Map<String, Object> fields);
 
     <T> List<WriteResult> delete(T... entities);
 

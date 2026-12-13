@@ -11,12 +11,13 @@
 | `set(SetAttribute)` | the listed fields | `WriteResult` | not written | set (see the note on naming strategies below) |
 | `update(UpdateAttribute)` | the listed fields | `WriteResult` | not written | set (see the note on naming strategies below) |
 | `updateFields(path, ...)` | the named fields | `WriteResult` | not written | not written |
+| `updateFields(keys, ...)` | the named fields | `WriteResult` | not written | not written |
 | `remove(RemoveAttribute)` | deletes the listed fields | `WriteResult` | not written | not written |
 | `delete(entities...)` | deletes documents | `List<WriteResult>` | - | - |
 
 Errors reported by Firestore are wrapped in a `PersistenceException`. An entity with a missing id or parent id fails earlier, with a different exception. A missing parent id fails with a `NullPointerException` before anything is sent, whose message names the field ("parent id cannot be null: parentId"). `set(SetAttribute)`, `update(UpdateAttribute)` and `remove` wrap it in a `PersistenceException`, and so does `writeInBatch`. A missing id on `set` or `delete` leaves the Firestore SDK to report the error.
 
-**Naming strategies.** The attribute-based methods (`set(entity, attribute)`, `set(SetAttribute)`, `update(UpdateAttribute)` and `remove`) write under the stored name the naming strategy gives the field, in batches and transactions too. The same holds for the update time they write. A `ValuePath` and `updateFields(path, field, value)` are used as given, so pass the stored names there. See [naming and prefix](naming-and-prefix.md#places-that-do-not-use-the-strategy).
+**Naming strategies.** The attribute-based methods (`set(entity, attribute)`, `set(SetAttribute)`, `update(UpdateAttribute)` and `remove`) write under the stored name the naming strategy gives the field, in batches and transactions too. The same holds for the update time they write. A `ValuePath` and `updateFields(path, field, value)` are used as given, so pass the stored names there. `updateFields(keys, ...)` takes Java property names and translates them. See [naming and prefix](naming-and-prefix.md#places-that-do-not-use-the-strategy).
 
 ## `create`
 
@@ -131,7 +132,38 @@ With `update`, a map entry or a `ValuePath` writes the whole top-level field, so
 
 ## `updateFields`
 
-`updateFields` works on a document path, with no entity or metadata class. Use it for sub-collection documents whose path you build yourself, or when you only have field names. The path is used as given. The collection prefix is not added, so with a prefix pass the prefixed path, for example `fu_person/p1`.
+`updateFields` changes named fields of one document, without loading or passing the entity. It comes in two forms: by key and by path.
+
+### By key
+
+`updateFields(keys, ...)` takes the keys of the document, the `@Id` and every `@Parent` and `@IdReference` value, as a list of `AttributeValue`s. It builds the path the same way `update(UpdateAttribute)` does, so the collection prefix applies and a prefixed child is found under its prefixed parent, at any depth.
+
+<!-- snippet: WritingExamples.java#update-fields-keys -->
+```java
+final List<AttributeValue<Employee, ?>> keys = Arrays.asList(
+    AttributeValue.of(Employee_.personId, "p1"),
+    AttributeValue.of(Employee_.employeeId, "e1"));
+final WriteResult result = service.updateFields(keys, "salary", 1600);
+```
+
+With a map, several fields are written in one call:
+
+<!-- snippet: WritingExamples.java#update-fields-keys-map -->
+```java
+final List<AttributeValue<Employee, ?>> keys = Arrays.asList(
+    AttributeValue.of(Employee_.personId, "p1"),
+    AttributeValue.of(Employee_.employeeId, "e1"));
+final Map<String, Object> fields = new HashMap<>();
+fields.put("salary", 1700);
+fields.put("joiningDate", new Date());
+final WriteResult result = service.updateFields(keys, fields);
+```
+
+The field names are Java property names of the entity class. Each one is translated with the property naming strategy, so with a snake-case strategy `joiningDate` is written as `joining_date`, and the value is converted the way `set(entity)` converts it. Missing keys fail the same way `update(UpdateAttribute)` does: an absent parent id, or an absent `@Id`, is a `PersistenceException`. A document that does not exist is a `PersistenceException` too, as with every `updateFields`. Neither the create time nor the update time is changed. In a transaction or a batch the same overload is `update(keys, field, value)`; see [transactions and batches](transactions-and-batches.md).
+
+### By path
+
+`updateFields(path, ...)` works on a document path, with no entity or metadata class. Use it for documents whose path you build yourself, or when you only have field names. The path is used as given. The collection prefix is not added, so with a prefix pass the prefixed path, for example `fu_person/p1/fu_employee/e1`.
 
 <!-- snippet: WritingExamples.java#update-fields -->
 ```java
@@ -196,7 +228,7 @@ For an entity with a version:
 - A `null` version on `set` or `delete` throws an `IllegalStateException`: "`<Class> <path>` has no version: read it first, or use create".
 - If the document changed or was deleted since the read, an `OptimisticLockException` is thrown: "Document(s) `<paths>` changed or deleted since read".
 
-The attribute-only writes (`set(SetAttribute)`, `update(UpdateAttribute)`, `remove` and `updateFields`) carry no entity and stay unconditional.
+The attribute-only writes (`set(SetAttribute)`, `update(UpdateAttribute)`, `remove` and both `updateFields` forms) carry no entity and stay unconditional.
 
 <!-- snippet: WritingExamples.java#version -->
 ```java

@@ -35,7 +35,7 @@ final Optional<Employee> employee = service.runTransaction(tx ->
         .subCollection(Employee.class).withId("e1")));
 ```
 
-The write methods are listed below under [batches](#batches). This sample calls `create`, `update(UpdateAttribute)`, `update(path, field, value)`, `remove` and `delete`.
+The write methods are listed below under [batches](#batches). This sample calls `create`, `update(UpdateAttribute)`, `update(path, field, value)`, `update(keys, field, value)`, `remove` and `delete`. The path form uses the path as given; the key form builds it from the keys of the document and applies the collection prefix, as in [writing](writing.md#updatefields).
 
 <!-- snippet: TransactionExamples.java#transaction-writes -->
 ```java
@@ -48,6 +48,8 @@ service.runTransaction(tx -> {
     tx.update(UpdateAttribute.<Person, String, String>withKeys(Person_.personId, "p1")
         .update(Person_.age, 51));
     tx.update("person/p1", "name", "Grace");
+    tx.update(Arrays.asList(AttributeValue.of(Employee_.personId, "p1"),
+        AttributeValue.of(Employee_.employeeId, "e1")), "salary", 1600);
     tx.remove(RemoveAttribute.<Person, String, String>withKeys(Person_.personId, "p3")
         .remove(Person_.age));
 
@@ -101,6 +103,8 @@ final List<WriteResult> results = service.writeInBatch(batch -> {
     batch.delete(old);
 
     batch.update("person/p1", "age", 1);
+    batch.update(Arrays.asList(AttributeValue.of(Employee_.personId, "p1"),
+        AttributeValue.of(Employee_.employeeId, "e1")), "salary", 1600);
 });
 ```
 
@@ -133,6 +137,7 @@ These rules hold for `WriteBatch` methods, in a batch and in a transaction.
 | `update(UpdateAttribute)` | not touched | set (under the stored name) |
 | `remove(RemoveAttribute)` | not touched | not touched |
 | `update(path, field, value)` | not touched | not touched |
+| `update(keys, field, value)` | not touched | not touched |
 | `delete(entity)` | - | - |
 
 The row for `set(entity)` is the one to watch. `PersistenceService.set` sets the create time when the entity has none (see [writing](writing.md)). The batch and transaction `set` does not. If you pass an entity that has no create time, the stored create time becomes `null`. To keep it, load the entity first and pass that one in.
