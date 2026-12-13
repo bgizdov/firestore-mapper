@@ -11,6 +11,7 @@ import io.github.bgizdov.firestore.mapper.it.entity.Dimensions;
 import io.github.bgizdov.firestore.mapper.it.entity.SnakeMetric;
 import io.github.bgizdov.firestore.mapper.it.entity.SnakeMetricView;
 import io.github.bgizdov.firestore.mapper.it.entity.SnakeMetric_;
+import io.github.bgizdov.firestore.mapper.provider.firestore.PersistenceConfig;
 import io.github.bgizdov.firestore.mapper.provider.firestore.PersistenceServiceFactory;
 import io.github.bgizdov.firestore.mapper.query.Aggregation;
 import io.github.bgizdov.firestore.mapper.query.AggregationResult;
@@ -31,16 +32,14 @@ import java.util.Optional;
  */
 class NamingFeaturesIT extends EmulatorTestSupport {
 
-    private static final String PKG = "io.github.bgizdov.firestore.mapper.it.entity";
-
     @Override
     protected PersistenceService createService(final Firestore firestore) {
-        return PersistenceServiceFactory.create(firestore, PropertyNamingStrategies.SNAKE_CASE, PKG);
+        return PersistenceServiceFactory.create(firestore, PersistenceConfig.builder().namingStrategy(PropertyNamingStrategies.SNAKE_CASE).build());
     }
 
     @AfterEach
     void restoreDefaults() {
-        PersistenceServiceFactory.create(firestore, "", PropertyNamingStrategies.NONE, PKG);
+        PersistenceServiceFactory.create(firestore);
     }
 
     private void metric(final String id, final String firstName, final int score) {

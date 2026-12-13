@@ -22,6 +22,7 @@ import io.github.bgizdov.firestore.mapper.metadata.AttributeValue;
 import io.github.bgizdov.firestore.mapper.metadata.RemoveAttribute;
 import io.github.bgizdov.firestore.mapper.metadata.SetAttribute;
 import io.github.bgizdov.firestore.mapper.metadata.UpdateAttribute;
+import io.github.bgizdov.firestore.mapper.provider.firestore.PersistenceConfig;
 import io.github.bgizdov.firestore.mapper.provider.firestore.PersistenceServiceFactory;
 import io.github.bgizdov.firestore.mapper.provider.firestore.query.QueryBuilder;
 import io.github.bgizdov.firestore.mapper.util.PropertyNamingStrategies;
@@ -45,17 +46,16 @@ import java.util.Set;
  */
 class NamingAndPrefixIT extends EmulatorTestSupport {
 
-    private static final String PKG = "io.github.bgizdov.firestore.mapper.it.entity";
-
     @Override
     protected PersistenceService createService(final Firestore firestore) {
-        return PersistenceServiceFactory.create(firestore, PropertyNamingStrategies.SNAKE_CASE, PKG);
+        return PersistenceServiceFactory.create(firestore, PersistenceConfig.builder().namingStrategy(PropertyNamingStrategies.SNAKE_CASE).build());
     }
 
     @BeforeEach
     void useSnakeCaseWithPrefixForPrefixTests(final TestInfo info) {
         if (info.getTestMethod().get().getName().startsWith("collectionPrefix")) {
-            service = PersistenceServiceFactory.create(firestore, "fu_", PropertyNamingStrategies.SNAKE_CASE, PKG);
+            service = PersistenceServiceFactory.create(firestore,
+                PersistenceConfig.builder().collectionPrefix("fu_").namingStrategy(PropertyNamingStrategies.SNAKE_CASE).build());
         }
     }
 
@@ -65,7 +65,7 @@ class NamingAndPrefixIT extends EmulatorTestSupport {
      */
     @AfterEach
     void restoreDefaults() {
-        PersistenceServiceFactory.create(firestore, "", PropertyNamingStrategies.NONE, PKG);
+        PersistenceServiceFactory.create(firestore);
     }
 
     private SnakeAudit audit(final String id, final String displayName) {
@@ -401,7 +401,7 @@ class NamingAndPrefixIT extends EmulatorTestSupport {
     @Test
     void snakeCaseAttributeWritesKeepTheMappingAfterTheStrategyChanges() {
         service.create(audit("a1", "x"));
-        final PersistenceService none = PersistenceServiceFactory.create(firestore, "", PropertyNamingStrategies.NONE, PKG);
+        final PersistenceService none = PersistenceServiceFactory.create(firestore);
         final SnakeAudit changed = audit("a1", "y");
         changed.setCreatedAt(java.time.LocalDateTime.now());
 

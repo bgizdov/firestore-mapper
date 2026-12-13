@@ -11,7 +11,6 @@ import io.github.bgizdov.firestore.mapper.entity.TestItemClass;
 import io.github.bgizdov.firestore.mapper.entity.TestItemClass_;
 import io.github.bgizdov.firestore.mapper.entity.TestSubItemClass;
 import io.github.bgizdov.firestore.mapper.metadata.AttributeValue;
-import io.github.bgizdov.firestore.mapper.metadata.MetadataProcessor;
 import io.github.bgizdov.firestore.mapper.provider.firestore.EntityHelper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -28,7 +27,6 @@ class QueryBuilderTest {
 
     @BeforeEach
     void setUp() {
-        MetadataProcessor.init("io.github.bgizdov.firestore.mapper.entity");
         EntityHelper.INSTANCE.setCollectionNamePrefix("pre_");
     }
 

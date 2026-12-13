@@ -18,7 +18,6 @@ import io.github.bgizdov.firestore.mapper.it.entity.Person;
 import io.github.bgizdov.firestore.mapper.it.entity.PersonSummary;
 import io.github.bgizdov.firestore.mapper.it.entity.Person_;
 import io.github.bgizdov.firestore.mapper.metadata.Attribute;
-import io.github.bgizdov.firestore.mapper.metadata.MetadataProcessor;
 import io.github.bgizdov.firestore.mapper.provider.firestore.EntityHelper;
 import io.github.bgizdov.firestore.mapper.provider.firestore.query.Ordering;
 import io.github.bgizdov.firestore.mapper.provider.firestore.query.ProjectionImpl;
@@ -28,18 +27,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class PageRequestTest {
 
     private Firestore firestore;
-
-    @BeforeAll
-    static void initMetadata() {
-        MetadataProcessor.init("io.github.bgizdov.firestore.mapper.it.entity");
-    }
 
     @BeforeEach
     void setUp() {

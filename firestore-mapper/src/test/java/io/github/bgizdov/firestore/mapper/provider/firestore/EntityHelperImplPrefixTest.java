@@ -11,7 +11,6 @@ import io.github.bgizdov.firestore.mapper.entity.TestItemClass_;
 import io.github.bgizdov.firestore.mapper.entity.TestSubItemClass;
 import io.github.bgizdov.firestore.mapper.entity.TestSubItemClass_;
 import io.github.bgizdov.firestore.mapper.metadata.AttributeValue;
-import io.github.bgizdov.firestore.mapper.metadata.MetadataProcessor;
 import io.github.bgizdov.firestore.mapper.metadata.RemoveAttribute;
 import io.github.bgizdov.firestore.mapper.metadata.SetAttribute;
 import io.github.bgizdov.firestore.mapper.metadata.UpdateAttribute;
@@ -33,7 +32,6 @@ class EntityHelperImplPrefixTest {
 
     @BeforeEach
     void setUp() {
-        MetadataProcessor.init("io.github.bgizdov.firestore.mapper.entity");
         entityHelper.setCollectionNamePrefix("pre_");
     }
 

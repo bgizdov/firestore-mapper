@@ -5,23 +5,16 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.bgizdov.firestore.mapper.it.entity.Account;
 import io.github.bgizdov.firestore.mapper.it.entity.Account_;
-import io.github.bgizdov.firestore.mapper.metadata.MetadataProcessor;
 import java.time.Instant;
 import java.util.List;
 import java.util.function.Consumer;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /** The @Version attribute is never stored, so a filter or ordering on it would silently match nothing. */
 class VersionAttributeQueryTest {
 
     private static final String MESSAGE = "version is the @Version of Account and is not stored";
-
-    @BeforeAll
-    static void initMetadata() {
-        MetadataProcessor.init("io.github.bgizdov.firestore.mapper.it.entity");
-    }
 
     @Test
     void versionAttributeRejectedInFiltersAndOrderings() {

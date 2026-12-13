@@ -14,7 +14,6 @@ import com.google.cloud.Timestamp;
 import java.time.Instant;
 import io.github.bgizdov.firestore.mapper.entity.TestChildClass_;
 import io.github.bgizdov.firestore.mapper.exception.PersistenceException;
-import io.github.bgizdov.firestore.mapper.metadata.MetadataProcessor;
 import io.github.bgizdov.firestore.mapper.metadata.SetAttribute;
 import lombok.Data;
 import org.apache.commons.lang3.RandomStringUtils;
@@ -214,7 +213,6 @@ class EntityHelperImplTest {
 
     @Test
     void missingParentIdInTheKeysNamesTheField() {
-        MetadataProcessor.init("io.github.bgizdov.firestore.mapper.entity");
         final var keys = SetAttribute.Helper.getKeys(SetAttribute.withKeys(TestChildClass_.id, "c1"));
 
         assertThatThrownBy(() -> EntityHelper.INSTANCE.getDocumentPath(keys))

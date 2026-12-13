@@ -124,7 +124,4 @@ public interface PersistenceService {
      */
     @SuppressWarnings("unchecked")
     <T> AggregationResult aggregate(Query<T> query, Aggregation<T, ?>... aggregations);
-
-    static void init() {
-    }
 }

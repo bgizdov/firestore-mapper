@@ -6,8 +6,6 @@ import io.github.bgizdov.firestore.mapper.entity.EntityDeclarationException;
 import io.github.bgizdov.firestore.mapper.it.entity.Dimensions;
 import io.github.bgizdov.firestore.mapper.it.entity.Money;
 import io.github.bgizdov.firestore.mapper.it.entity.MoneyConverter;
-import io.github.bgizdov.firestore.mapper.metadata.MetadataException;
-import io.github.bgizdov.firestore.mapper.metadata.MetadataProcessor;
 import io.github.bgizdov.firestore.mapper.provider.firestore.EntityHelper;
 import org.junit.jupiter.api.Test;
 
@@ -233,14 +231,5 @@ class RecordMappingTest {
 
         assertTrue(e.getMessage().contains("records cannot be entities before 3.0"), e.getMessage());
         assertTrue(e.getMessage().contains(EntityRecord.class.getName()), e.getMessage());
-    }
-
-    @Test
-    void metadataForRecordIsRejected() {
-        EntityDeclarationException e = assertThrows(EntityDeclarationException.class,
-                () -> MetadataProcessor.init("io.github.bgizdov.badmeta"));
-
-        assertTrue(e.getMessage().contains("records cannot be entities before 3.0"), e.getMessage());
-        assertTrue(e.getCause() instanceof MetadataException, "cause: " + e.getCause());
     }
 }

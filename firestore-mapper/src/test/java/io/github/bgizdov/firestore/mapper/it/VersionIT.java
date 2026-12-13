@@ -19,6 +19,7 @@ import io.github.bgizdov.firestore.mapper.it.entity.Person;
 import io.github.bgizdov.firestore.mapper.it.entity.Person_;
 import io.github.bgizdov.firestore.mapper.PersistenceService;
 import io.github.bgizdov.firestore.mapper.metadata.UpdateAttribute;
+import io.github.bgizdov.firestore.mapper.provider.firestore.PersistenceConfig;
 import io.github.bgizdov.firestore.mapper.provider.firestore.PersistenceServiceFactory;
 import io.github.bgizdov.firestore.mapper.util.PropertyNamingStrategies;
 import java.time.Instant;
@@ -327,7 +328,7 @@ class VersionIT extends EmulatorTestSupport {
     void dottedStoredKeyIsOneTopLevelField() {
         // DottedAccount is first mapped here, so its mapping is cached with LOWER_DOT_CASE
         final PersistenceService dotted = PersistenceServiceFactory.create(
-            firestore, "", PropertyNamingStrategies.LOWER_DOT_CASE, "io.github.bgizdov.firestore.mapper.it.entity");
+            firestore, PersistenceConfig.builder().namingStrategy(PropertyNamingStrategies.LOWER_DOT_CASE).build());
         try {
             final DottedAccount account = new DottedAccount();
             account.setId("d1");
@@ -340,8 +341,7 @@ class VersionIT extends EmulatorTestSupport {
             final Map<String, Object> raw = rawDocument("dotted_account/d1");
             assertThat(raw).containsEntry("owner.name", "bob").doesNotContainKey("owner");
         } finally {
-            PersistenceServiceFactory.create(firestore, "", PropertyNamingStrategies.NONE,
-                "io.github.bgizdov.firestore.mapper.it.entity");
+            PersistenceServiceFactory.create(firestore);
         }
     }
 

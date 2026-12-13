@@ -12,7 +12,6 @@ import com.google.cloud.firestore.Query;
 import io.github.bgizdov.firestore.mapper.it.entity.Money;
 import io.github.bgizdov.firestore.mapper.it.entity.Product;
 import io.github.bgizdov.firestore.mapper.it.entity.Product_;
-import io.github.bgizdov.firestore.mapper.metadata.MetadataProcessor;
 import io.github.bgizdov.firestore.mapper.util.ClassMapper;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -29,7 +28,6 @@ class QueryFilterConversionTest {
 
     @BeforeAll
     static void setUp() {
-        MetadataProcessor.init("io.github.bgizdov.firestore.mapper.it.entity");
         // never connects: the queries are only built and compared
         firestore = FirestoreOptions.newBuilder()
             .setProjectId("unit")

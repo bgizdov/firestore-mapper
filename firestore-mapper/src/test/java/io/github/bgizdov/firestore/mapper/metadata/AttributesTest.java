@@ -32,9 +32,7 @@ class AttributesTest {
     }
 
     @Test
-    void attributeMatchesTheOneTheScanBuilds() {
-        MetadataProcessor.init("io.github.bgizdov.firestore.mapper.entity");
-
+    void selfFillingClassHoldsWhatAttributesBuilds() {
         final Attribute<TestClass, String> built = Attributes.attribute(TestClass.class, "testId");
         final MapAttribute<TestClass, String, String> builtMap = Attributes.mapAttribute(TestClass.class, "testMap");
 

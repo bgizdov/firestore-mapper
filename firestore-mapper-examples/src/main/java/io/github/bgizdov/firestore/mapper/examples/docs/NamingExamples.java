@@ -2,6 +2,7 @@ package io.github.bgizdov.firestore.mapper.examples.docs;
 
 import com.google.cloud.firestore.Firestore;
 import io.github.bgizdov.firestore.mapper.PersistenceService;
+import io.github.bgizdov.firestore.mapper.provider.firestore.PersistenceConfig;
 import io.github.bgizdov.firestore.mapper.provider.firestore.PersistenceServiceFactory;
 import io.github.bgizdov.firestore.mapper.util.PropertyNamingStrategies;
 
@@ -11,8 +12,9 @@ public class NamingExamples {
         // tag::strategy[]
         final PersistenceService service = PersistenceServiceFactory.create(
             firestore,
-            PropertyNamingStrategies.SNAKE_CASE,
-            "io.github.bgizdov.firestore.mapper.examples.entity");
+            PersistenceConfig.builder()
+                .namingStrategy(PropertyNamingStrategies.SNAKE_CASE)
+                .build());
         // end::strategy[]
         return service;
     }
@@ -21,9 +23,10 @@ public class NamingExamples {
         // tag::prefix[]
         final PersistenceService service = PersistenceServiceFactory.create(
             firestore,
-            "fu_",
-            PropertyNamingStrategies.SNAKE_CASE,
-            "io.github.bgizdov.firestore.mapper.examples.entity");
+            PersistenceConfig.builder()
+                .collectionPrefix("fu_")
+                .namingStrategy(PropertyNamingStrategies.SNAKE_CASE)
+                .build());
         // end::prefix[]
         return service;
     }

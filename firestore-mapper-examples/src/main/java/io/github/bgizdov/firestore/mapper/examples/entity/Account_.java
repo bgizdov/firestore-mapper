@@ -1,14 +1,15 @@
 package io.github.bgizdov.firestore.mapper.examples.entity;
 
 import io.github.bgizdov.firestore.mapper.metadata.Attribute;
+import io.github.bgizdov.firestore.mapper.metadata.Attributes;
 import io.github.bgizdov.firestore.mapper.metadata.Metadata;
 
 import java.time.Instant;
 
 @Metadata(Account.class)
-public class Account_ {
+public final class Account_ {
 
-    public static volatile Attribute<Account, String> accountId;
-    public static volatile Attribute<Account, Long> balance;
-    public static volatile Attribute<Account, Instant> version;
+    public static final Attribute<Account, String> accountId = Attributes.attribute(Account.class, "accountId");
+    public static final Attribute<Account, Long> balance = Attributes.attribute(Account.class, "balance");
+    public static final Attribute<Account, Instant> version = Attributes.attribute(Account.class, "version");
 }

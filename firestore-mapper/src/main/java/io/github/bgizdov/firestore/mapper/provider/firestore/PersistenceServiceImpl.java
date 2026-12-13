@@ -39,19 +39,12 @@ class PersistenceServiceImpl implements PersistenceService {
     private final EntityHelper entityHelper;
     private final AttributeValueHelper attributeValueHelper;
 
-    PersistenceServiceImpl(final Firestore firestore) {
+    /** Applies the settings the 2.x way, to the shared {@link EntityHelper#INSTANCE}; they become per-service later. */
+    PersistenceServiceImpl(final Firestore firestore, final PropertyNamingStrategy namingStrategy, final String entityPrefix) {
         this.firestore = firestore;
         this.entityHelper = EntityHelper.INSTANCE;
         this.attributeValueHelper = new AttributeValueHelper();
-    }
-
-    public PersistenceServiceImpl(Firestore firestore, PropertyNamingStrategy namingStrategy) {
-        this(firestore);
         this.entityHelper.setPropertyNamingStrategy(namingStrategy);
-    }
-
-    public PersistenceServiceImpl(Firestore firestore, PropertyNamingStrategy namingStrategy, String entityPrefix) {
-        this(firestore, namingStrategy);
         this.entityHelper.setCollectionNamePrefix(entityPrefix);
     }
 

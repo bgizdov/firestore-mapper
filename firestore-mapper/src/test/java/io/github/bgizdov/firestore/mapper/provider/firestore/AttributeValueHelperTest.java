@@ -20,7 +20,6 @@ import io.github.bgizdov.firestore.mapper.it.entity.Product;
 import io.github.bgizdov.firestore.mapper.it.entity.Product_;
 import io.github.bgizdov.firestore.mapper.exception.PersistenceException;
 import io.github.bgizdov.firestore.mapper.metadata.AttributeValue;
-import io.github.bgizdov.firestore.mapper.metadata.MetadataProcessor;
 import io.github.bgizdov.firestore.mapper.metadata.ValuePath;
 import io.github.bgizdov.firestore.mapper.util.ClassMapper;
 import io.github.bgizdov.firestore.mapper.util.PropertyNamingStrategies;
@@ -46,7 +45,6 @@ class AttributeValueHelperTest {
      */
     @BeforeAll
     static void buildMappings() {
-        MetadataProcessor.init("io.github.bgizdov.firestore.mapper.entity");
         EntityHelper.INSTANCE.setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE);
         ClassMapper.getBeanMapper(SnakeCaseClass.class);
         EntityHelper.INSTANCE.setPropertyNamingStrategy(null);
@@ -57,7 +55,6 @@ class AttributeValueHelperTest {
     @BeforeEach
     void setUp() {
         attributeValueHelper = new AttributeValueHelper();
-        MetadataProcessor.init("io.github.bgizdov.firestore.mapper.entity");
     }
 
     @AfterEach
@@ -151,7 +148,6 @@ class AttributeValueHelperTest {
 
     @Test
     void shouldConvertConvertedAttributeValue() {
-        MetadataProcessor.init("io.github.bgizdov.firestore.mapper.it.entity");
         final List<AttributeValue<Product, ?>> values = AttributeValue
                 .with(Product_.price, new Money(1234, "EUR"))
                 .with(Product_.regional, "de", new Money(300, "EUR"))

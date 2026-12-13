@@ -49,7 +49,7 @@ class AggregationTest {
 
     @Test
     void zeroAggregationsRejected() {
-        final var service = PersistenceServiceFactory.create(null, "io.github.bgizdov.firestore.mapper.it.entity");
+        final var service = PersistenceServiceFactory.create(null);
         assertThatThrownBy(() -> service.aggregate(null))
             .isInstanceOf(IllegalArgumentException.class);
     }
@@ -57,7 +57,7 @@ class AggregationTest {
     @Test
     @SuppressWarnings("unchecked")
     void sixAggregationsRejected() {
-        final var service = PersistenceServiceFactory.create(null, "io.github.bgizdov.firestore.mapper.it.entity");
+        final var service = PersistenceServiceFactory.create(null);
         final Aggregation<Product, ?>[] six = new Aggregation[] {
             Aggregation.count(),
             Aggregation.sum(attr(Product.class, "stock")),
