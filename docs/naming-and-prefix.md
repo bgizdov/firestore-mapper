@@ -60,12 +60,25 @@ The prefix applies to every collection segment that comes from an entity class: 
 
 A segment that is not named by a class is used as given, never prefixed. That covers a parent named by a literal collection, such as `@Parent(collection = "fu_person")`, which is written to `fu_person/p1/fu_employee/e1`, and the collection you pass to `subCollection(String, Class)` or `collection(String, Class)`. Include the prefix in those literals yourself. `updateFields(path, ...)` and `update(path, field, value)` take a literal path too; use the key-based overloads when you want the prefix applied. A 2.x app that stored children under the old, unprefixed parent path has to move them; see [known behaviours](known-behaviours.md#upgrading-from-2x) and [sub-collections](sub-collections.md).
 
-## One setting for the whole JVM
+## Settings belong to the service
 
-The strategy and the prefix are not kept per service yet. They are kept in one shared object, so each call to `PersistenceServiceFactory.create` changes them for every service in the JVM.
+Each service keeps its own strategy and prefix. Creating another service does not change them, so two services in one JVM can use different settings and read and write at the same time.
 
-- `create(firestore)` sets the defaults (no strategy, no prefix), so it replaces the values of an earlier call.
-- Set both once, at start-up, before the first read or write.
-- The strategy is captured when the mapping of a class is built, on first use. The mapping is then cached, so a later change of strategy does not reach classes that were already used. Writes that take an `Attribute` use the names of that cached mapping too, so they always match what `set(entity)` writes for the class.
-- The prefix is read on every call, so a changed prefix applies at once.
-- A JVM cannot use two strategies, or two prefixes, at the same time.
+A query holds no settings. The service that runs it applies its prefix to the collections named by entity classes and its strategy to the attributes, so one query object runs against both services:
+
+<!-- snippet: NamingExamples.java#two-services -->
+```java
+final PersistenceService plain = PersistenceServiceFactory.create(firestore);
+final PersistenceService prefixed = PersistenceServiceFactory.create(
+    firestore,
+    PersistenceConfig.builder()
+        .collectionPrefix("fu_")
+        .namingStrategy(PropertyNamingStrategies.SNAKE_CASE)
+        .build());
+
+final Query<Person> recent = collection(Person.class).orderByDesc(Person_.lastModified).limit(10);
+final List<Person> fromPerson = plain.find(recent);      // person, ordered by lastModified
+final List<Person> fromFuPerson = prefixed.find(recent); // fu_person, ordered by last_modified
+```
+
+The same holds for `withKeys`, projections, aggregations and pages. Batches and transactions use the settings of the service that opened them.

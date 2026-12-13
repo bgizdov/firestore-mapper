@@ -150,7 +150,7 @@ In a batch or a transaction, `set(entity)` writes the whole entity with no merge
 
 ## Naming strategies
 
-The attribute-based writes (`set(SetAttribute)`, `update(UpdateAttribute)` and `remove(RemoveAttribute)`) use the stored name the naming strategy gives the field, here as in the service. See [naming and prefix](naming-and-prefix.md#places-that-do-not-use-the-strategy).
+The attribute-based writes (`set(SetAttribute)`, `update(UpdateAttribute)` and `remove(RemoveAttribute)`) use the stored name the naming strategy gives the field, here as in the service. A batch or transaction uses the naming strategy and collection prefix of the service that opened it. See [naming and prefix](naming-and-prefix.md#places-that-do-not-use-the-strategy).
 
 ## `@Version` in batches and transactions
 

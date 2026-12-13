@@ -2,7 +2,7 @@
 
 Reads go through `PersistenceService` and a query builder. You start a `QueryBuilder` for an entity class, add conditions, and pass it to `find`, `findById`, `findSnapshotById`, `count`, `sum`, `aggregate` or `page`. The samples use `Person` and `Employee` from [entities](entities.md), which also explains the metadata classes `Person_` and `Employee_` used by the attribute-based methods.
 
-The `where*`, `orderBy*`, `limit`, `offset`, cursor and `select` calls change the builder and return the same one. `withId`, `withPath`, `subCollection` and `resultType` return a new builder that does not carry the conditions added so far, so call them first. Conditions are applied to the Firestore query in the order you add them.
+A query holds no settings: the service that runs it applies its own collection prefix and naming strategy, so one query object can run against several services (see [naming and prefix](naming-and-prefix.md#settings-belong-to-the-service)). The `where*`, `orderBy*`, `limit`, `offset`, cursor and `select` calls change the builder and return the same one. `withId`, `withPath`, `subCollection` and `resultType` return a new builder that does not carry the conditions added so far, so call them first. Conditions are applied to the Firestore query in the order you add them.
 
 ## Starting a query
 
@@ -88,7 +88,7 @@ The `String` form takes the field name as stored in Firestore.
 final List<Person> found = service.find(collection(Person.class).whereEqualTo("name", "Ada"));
 ```
 
-The `Attribute` form translates the attribute name with the configured property naming strategy. The `String` form does not translate the name. See [naming and prefix](naming-and-prefix.md).
+The `Attribute` form translates the attribute name with the naming strategy of the service that runs the query. The `String` form does not translate the name. See [naming and prefix](naming-and-prefix.md).
 
 **Converted values.** If the field has [`@Convert`](types-and-polymorphism.md#convert-your-own-converter), the `Attribute` forms of the `where*` methods convert the value (each element for `whereIn`, `whereNotIn` and the array methods) to its stored type. The `String` forms, `where(Filter)`, the `MapAttribute` forms and the cursor values are not converted: pass the stored value there. A `BigDecimal` value in an `Attribute` form is sent as a double, by the exact-double rule of [BigDecimal](types-and-polymorphism.md#bigdecimal); 2.1.1 passed it through unconverted (see [upgrading from 2.1.1](known-behaviours.md#upgrading-from-211)).
 
@@ -277,7 +277,7 @@ final QueryBuilder<Employee> query = QueryBuilder.withKeys(
 final Optional<Employee> employee = service.findById(query);
 ```
 
-`withKeys` throws an `IllegalArgumentException` if the list is empty. If the entity has a `@Parent` and the parent id is not in the list, it fails with a `NullPointerException` before anything is sent. If the `@Id` or an `@IdReference` value is missing, it throws a `PersistenceException` whose cause names the field ("Id/IdReferences are required: personId").
+`withKeys` throws an `IllegalArgumentException` if the list is empty. If the entity has a `@Parent` and the parent id is not in the list, it fails with a `NullPointerException` before anything is sent. If the `@Id` or an `@IdReference` value is missing, it throws a `PersistenceException` whose cause names the field ("Id/IdReferences are required: personId"). An entity without an `@Id` field throws an `EntityDeclarationException`. These checks run when `withKeys` is called; the path is built by the service that runs the query, with its prefix.
 
 ## Sub-collections and collection groups
 
