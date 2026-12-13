@@ -18,6 +18,7 @@ import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import io.github.bgizdov.firestore.mapper.util.PropertyNamingStrategies;
 import org.junit.jupiter.api.Test;
 
 /** Attribute filters convert their values; String-named filters never do. */
@@ -45,7 +46,7 @@ class QueryFilterConversionTest {
 
     @SuppressWarnings("unchecked")
     private static Query built(final io.github.bgizdov.firestore.mapper.query.Query<Product> query) {
-        return ((QueryBuilder<Product>) query).build(base);
+        return ((QueryBuilder<Product>) query).build(base, PropertyNamingStrategies.NONE);
     }
 
     private static final Money MONEY = new Money(1234, "EUR");

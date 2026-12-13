@@ -38,16 +38,21 @@ class PersistenceServiceImpl implements PersistenceService {
     private final Firestore firestore;
     private final EntityHelper entityHelper;
     private final AttributeValueHelper attributeValueHelper;
+    private final PersistenceConfig config;
     private final PropertyNamingStrategy namingStrategy;
 
-    /** Applies the settings the 2.x way, to the shared {@link EntityHelper#INSTANCE}; they become per-service later. */
-    PersistenceServiceImpl(final Firestore firestore, final PropertyNamingStrategy namingStrategy, final String entityPrefix) {
+    /** A service with its own settings: nothing is shared with other services. */
+    PersistenceServiceImpl(final Firestore firestore, final PersistenceConfig config) {
         this.firestore = firestore;
-        this.entityHelper = EntityHelper.INSTANCE;
-        this.namingStrategy = namingStrategy;
+        this.config = config;
+        this.namingStrategy = config.getNamingStrategy();
+        this.entityHelper = new EntityHelperImpl(config);
         this.attributeValueHelper = new AttributeValueHelper(namingStrategy);
-        this.entityHelper.setPropertyNamingStrategy(namingStrategy);
-        this.entityHelper.setCollectionNamePrefix(entityPrefix);
+    }
+
+    /** The settings of this service. */
+    PersistenceConfig getConfig() {
+        return config;
     }
 
     @Override
@@ -348,7 +353,7 @@ class PersistenceServiceImpl implements PersistenceService {
     public <T> List<T> find(final Query<T> query) {
         try {
 
-            final ApiFuture<QuerySnapshot> querySnapshot = QueryAdapter.toFirebaseQuery(firestore, query).get();
+            final ApiFuture<QuerySnapshot> querySnapshot = QueryAdapter.toFirebaseQuery(firestore, query, config).get();
             final List<QueryDocumentSnapshot> documents = querySnapshot.get().getDocuments();
 
             return documents
@@ -368,7 +373,7 @@ class PersistenceServiceImpl implements PersistenceService {
     public <R> List<R> find(final Projection<R> projection) {
         final ProjectionImpl<?, R> impl = (ProjectionImpl<?, R>) projection;
         try {
-            return impl.toFirestoreQuery(firestore).get().get().getDocuments().stream()
+            return impl.toFirestoreQuery(firestore, config).get().get().getDocuments().stream()
                     .map(document -> ClassMapperHelper.toObject(impl.getResultType(), document, namingStrategy))
                     .collect(Collectors.toList());
         } catch (final Exception e) {
@@ -398,7 +403,7 @@ class PersistenceServiceImpl implements PersistenceService {
 
     private <T> PageRequest<T> pageRequest(final Query<T> query, final int size) {
         final QueryBuilder<T> queryBuilder = (QueryBuilder<T>) query;
-        return new PageRequest<>(firestore, queryBuilder, queryBuilder.getSelectedFields(), document -> {
+        return new PageRequest<>(firestore, config, queryBuilder, queryBuilder.getSelectedFields(namingStrategy), document -> {
             final T object = ClassMapperHelper.toObject(queryBuilder.getResultType(), document, namingStrategy);
             entityHelper.setId(object, document.getId());
             return object;
@@ -407,7 +412,7 @@ class PersistenceServiceImpl implements PersistenceService {
 
     private <R> PageRequest<R> pageRequest(final Projection<R> projection, final int size) {
         final ProjectionImpl<?, R> impl = (ProjectionImpl<?, R>) projection;
-        return new PageRequest<>(firestore, impl.getQuery(), impl.getSelectedFields(),
+        return new PageRequest<>(firestore, config, impl.getQuery(), impl.getSelectedFields(namingStrategy),
                 document -> ClassMapperHelper.toObject(impl.getResultType(), document, namingStrategy), size);
     }
 
@@ -415,7 +420,7 @@ class PersistenceServiceImpl implements PersistenceService {
     public <T> Optional<T> findById(final Query<T> query) {
         try {
             final QueryBuilder<T> queryBuilder = (QueryBuilder<T>) query;
-            final DocumentReference document = firestore.document(queryBuilder.getPath());
+            final DocumentReference document = firestore.document(queryBuilder.resolvePath(config));
             final DocumentSnapshot documentSnapshot = document.get().get();
             final T object = ClassMapperHelper.toObject(queryBuilder.getResultType(), documentSnapshot, namingStrategy);
             return Optional.ofNullable(object)
@@ -432,7 +437,7 @@ class PersistenceServiceImpl implements PersistenceService {
     public <T> Optional<DocumentSnapshot> findSnapshotById(Query<T> query) {
         try {
             final QueryBuilder<T> queryBuilder = (QueryBuilder<T>) query;
-            final DocumentReference document = firestore.document(queryBuilder.getPath());
+            final DocumentReference document = firestore.document(queryBuilder.resolvePath(config));
             final DocumentSnapshot documentSnapshot = document.get().get();
             return Objects.isNull(documentSnapshot.getData()) ? Optional.empty() : Optional.of(documentSnapshot);
         } catch (final Exception e) {
@@ -449,7 +454,7 @@ class PersistenceServiceImpl implements PersistenceService {
             return firestore
                     .runTransaction(transaction -> {
                         functionReturned.set(false);
-                        final TransactionImpl transactionImpl = new TransactionImpl(firestore, transaction, namingStrategy);
+                        final TransactionImpl transactionImpl = new TransactionImpl(firestore, transaction, config);
                         attempt.set(transactionImpl);
                         final T result = transactionConsumer.apply(transactionImpl);
                         functionReturned.set(true);
@@ -463,7 +468,7 @@ class PersistenceServiceImpl implements PersistenceService {
     @Override
     public List<WriteResult> writeInBatch(final Consumer<WriteBatch> batchConsumer) {
         final com.google.cloud.firestore.WriteBatch batch = firestore.batch();
-        final WriteBatchImpl writeBatch = new WriteBatchImpl(firestore, batch, namingStrategy);
+        final WriteBatchImpl writeBatch = new WriteBatchImpl(firestore, batch, config);
         try {
             batchConsumer.accept(writeBatch);
         } catch (final Exception e) {
@@ -504,7 +509,7 @@ class PersistenceServiceImpl implements PersistenceService {
     @Override
     public <T> long count(Query<T> query) {
         try {
-            AggregateQuery aggregateQuery = QueryAdapter.toFirebaseQuery(firestore, query).count();
+            AggregateQuery aggregateQuery = QueryAdapter.toFirebaseQuery(firestore, query, config).count();
             final ApiFuture<AggregateQuerySnapshot> querySnapshot = aggregateQuery.get();
             return querySnapshot.get().getCount();
         } catch (final Exception e) {
@@ -515,7 +520,7 @@ class PersistenceServiceImpl implements PersistenceService {
     @Override
     public <T> Object sum(Query<T> query, String fieldName) {
         try {
-            AggregateQuery aggregateQuery = QueryAdapter.toFirebaseQuery(firestore, query).aggregate(AggregateField.sum(fieldName));
+            AggregateQuery aggregateQuery = QueryAdapter.toFirebaseQuery(firestore, query, config).aggregate(AggregateField.sum(fieldName));
             final ApiFuture<AggregateQuerySnapshot> querySnapshot = aggregateQuery.get();
             return querySnapshot.get().get(AggregateField.sum(fieldName));
         } catch (final Exception e) {
@@ -544,13 +549,13 @@ class PersistenceServiceImpl implements PersistenceService {
         final AggregationAccess access = AggregationAccess.Holder.get();
         try {
             final AggregateField[] fields = distinct.stream()
-                    .map(access::field).toArray(AggregateField[]::new);
-            final AggregateQuery aggregateQuery = QueryAdapter.toFirebaseQuery(firestore, query)
+                    .map(aggregation -> access.field(aggregation, namingStrategy)).toArray(AggregateField[]::new);
+            final AggregateQuery aggregateQuery = QueryAdapter.toFirebaseQuery(firestore, query, config)
                     .aggregate(fields[0], Arrays.copyOfRange(fields, 1, fields.length));
             final AggregateQuerySnapshot snapshot = aggregateQuery.get().get();
             final Map<Aggregation<?, ?>, Object> values = new LinkedHashMap<>();
             for (final Aggregation<?, ?> aggregation : distinct) {
-                values.put(aggregation, access.read(aggregation, snapshot));
+                values.put(aggregation, access.read(aggregation, snapshot, namingStrategy));
             }
             return access.result(values);
         } catch (final Exception e) {

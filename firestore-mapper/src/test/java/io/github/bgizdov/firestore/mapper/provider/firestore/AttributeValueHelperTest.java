@@ -1,9 +1,6 @@
 package io.github.bgizdov.firestore.mapper.provider.firestore;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertIterableEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -18,7 +15,6 @@ import io.github.bgizdov.firestore.mapper.entity.TestClass_;
 import io.github.bgizdov.firestore.mapper.it.entity.Money;
 import io.github.bgizdov.firestore.mapper.it.entity.Product;
 import io.github.bgizdov.firestore.mapper.it.entity.Product_;
-import io.github.bgizdov.firestore.mapper.exception.PersistenceException;
 import io.github.bgizdov.firestore.mapper.metadata.AttributeValue;
 import io.github.bgizdov.firestore.mapper.metadata.ValuePath;
 import io.github.bgizdov.firestore.mapper.util.PropertyNamingStrategies;
@@ -42,31 +38,6 @@ class AttributeValueHelperTest {
     void setUp() {
         attributeValueHelper = new AttributeValueHelper(PropertyNamingStrategies.NONE);
         snake = new AttributeValueHelper(PropertyNamingStrategies.SNAKE_CASE);
-    }
-
-    @Test
-    void shouldCreateEntityForGivenAttributeValues() {
-
-        final String id = RandomStringUtils.randomAlphanumeric(3);
-        final String value = RandomStringUtils.randomAlphanumeric(5);
-        final TestClass testEntity = attributeValueHelper.createEntity(AttributeValue
-                .with(TestClass_.testId, id)
-                .with(TestClass_.testValue, value)
-                .build());
-
-        assertNotNull(testEntity);
-        assertEquals(id, testEntity.getTestId());
-        assertEquals(value, testEntity.getTestValue());
-        assertNull(testEntity.getTestMap());
-    }
-
-    @Test
-    void shouldThrowExceptionWhenCreateEntityForGivenAttributeValuesWithoutId() {
-
-        final String value = RandomStringUtils.randomAlphanumeric(5);
-        assertThrows(PersistenceException.class, () -> attributeValueHelper.createEntity(AttributeValue
-                .with(TestClass_.testValue, value)
-                .build()));
     }
 
     @Test

@@ -4,10 +4,10 @@ import com.google.cloud.firestore.AggregateField;
 import com.google.cloud.firestore.AggregateQuerySnapshot;
 import io.github.bgizdov.firestore.mapper.metadata.Attribute;
 import io.github.bgizdov.firestore.mapper.metadata.Attributes;
-import io.github.bgizdov.firestore.mapper.provider.firestore.EntityHelper;
 import io.github.bgizdov.firestore.mapper.util.AggregationAccess;
 import io.github.bgizdov.firestore.mapper.util.BeanMapper;
 import io.github.bgizdov.firestore.mapper.util.ClassMapper;
+import io.github.bgizdov.firestore.mapper.util.PropertyNamingStrategy;
 
 import java.util.Map;
 
@@ -17,7 +17,8 @@ import java.util.Optional;
 /**
  * A server-side aggregation over a query, built from generated metadata attributes.
  * Pass up to five of them to {@code PersistenceService.aggregate} and read the values from the
- * returned {@link AggregationResult}.
+ * returned {@link AggregationResult}. The stored field name comes from the naming strategy of the
+ * service that runs it.
  *
  * @param <T> the entity type
  * @param <R> the type of the aggregated value
@@ -29,13 +30,14 @@ public final class Aggregation<T, R> {
     static {
         AggregationAccess.Holder.install(new AggregationAccess() {
             @Override
-            public AggregateField field(final Aggregation<?, ?> a) {
-                return a.toAggregateField();
+            public AggregateField field(final Aggregation<?, ?> a, final PropertyNamingStrategy strategy) {
+                return a.toAggregateField(strategy);
             }
 
             @Override
-            public Object read(final Aggregation<?, ?> a, final AggregateQuerySnapshot snapshot) {
-                return a.read(snapshot);
+            public Object read(final Aggregation<?, ?> a, final AggregateQuerySnapshot snapshot,
+                               final PropertyNamingStrategy strategy) {
+                return a.read(snapshot, strategy);
             }
 
             @Override
@@ -90,26 +92,26 @@ public final class Aggregation<T, R> {
         return attribute;
     }
 
-    /** The stored field name, translated with the configured naming strategy. */
-    String storedName() {
-        return attribute == null ? null : EntityHelper.INSTANCE.getPropertyNamingStrategy().translate(attribute.getName());
+    /** The stored field name under the executing service's naming strategy; null for a count. */
+    String storedName(final PropertyNamingStrategy strategy) {
+        return attribute == null ? null : strategy.translate(attribute.getName());
     }
 
-    /** The Firestore SDK field for this aggregation. */
-    AggregateField toAggregateField() {
+    /** The Firestore SDK field for this aggregation under the executing service's naming strategy. */
+    AggregateField toAggregateField(final PropertyNamingStrategy strategy) {
         switch (kind) {
             case SUM:
-                return AggregateField.sum(storedName());
+                return AggregateField.sum(storedName(strategy));
             case AVERAGE:
-                return AggregateField.average(storedName());
+                return AggregateField.average(storedName(strategy));
             default:
                 return AggregateField.count();
         }
     }
 
-    /** Reads this aggregation's value from an SDK snapshot. */
-    Object read(final AggregateQuerySnapshot snapshot) {
-        final AggregateField field = toAggregateField();
+    /** Reads this aggregation's value from an SDK snapshot of a query run with {@code strategy}. */
+    Object read(final AggregateQuerySnapshot snapshot, final PropertyNamingStrategy strategy) {
+        final AggregateField field = toAggregateField(strategy);
         switch (kind) {
             case SUM:
                 final Object sum = snapshot.get(field);

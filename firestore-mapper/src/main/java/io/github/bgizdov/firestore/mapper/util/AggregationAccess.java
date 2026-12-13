@@ -13,11 +13,11 @@ import java.util.Map;
  */
 public interface AggregationAccess {
 
-    /** The Firestore SDK field for the aggregation. */
-    AggregateField field(Aggregation<?, ?> aggregation);
+    /** The Firestore SDK field for the aggregation under the executing service's naming strategy. */
+    AggregateField field(Aggregation<?, ?> aggregation, PropertyNamingStrategy strategy);
 
-    /** Reads the aggregation's value from an SDK snapshot. */
-    Object read(Aggregation<?, ?> aggregation, AggregateQuerySnapshot snapshot);
+    /** Reads the aggregation's value from an SDK snapshot of a query run with {@code strategy}. */
+    Object read(Aggregation<?, ?> aggregation, AggregateQuerySnapshot snapshot, PropertyNamingStrategy strategy);
 
     /** Builds a result from the values of the requested aggregations. */
     AggregationResult result(Map<Aggregation<?, ?>, Object> values);

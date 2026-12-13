@@ -23,7 +23,7 @@ public interface WriteBatch {
 
     /**
      * Updates one field of the document named by its keys. The collection prefix and the parent layout
-     * apply, and the field is a Java property name of {@code T}, translated with the naming strategy.
+     * apply, and the field is a Java property name of {@code T}, translated with the naming strategy of the service.
      */
     <T> void update(List<AttributeValue<T, ?>> keys, String field, Object value);
 

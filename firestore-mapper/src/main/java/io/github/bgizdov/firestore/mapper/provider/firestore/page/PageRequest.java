@@ -6,6 +6,7 @@ import com.google.cloud.firestore.FieldPath;
 import com.google.cloud.firestore.Firestore;
 import com.google.cloud.firestore.QueryDocumentSnapshot;
 import io.github.bgizdov.firestore.mapper.exception.PersistenceException;
+import io.github.bgizdov.firestore.mapper.provider.firestore.PersistenceConfig;
 import io.github.bgizdov.firestore.mapper.provider.firestore.QueryAdapter;
 import io.github.bgizdov.firestore.mapper.provider.firestore.query.Ordering;
 import io.github.bgizdov.firestore.mapper.provider.firestore.query.QueryBuilder;
@@ -20,8 +21,8 @@ import java.util.stream.Collectors;
 
 /**
  * Pages through a query in its explicit ordering, with the document id as the final tie-breaker so equal
- * values are neither skipped nor repeated. The query is built once, when the request is made, so changing the
- * query builder afterwards does not change the pages.
+ * values are neither skipped nor repeated. The query is built once, when the request is made, with the settings
+ * of the service that runs it, so changing the query builder afterwards does not change the pages.
  *
  * @param <R> the type each document is read into
  */
@@ -37,17 +38,18 @@ public final class PageRequest<R> {
     private final List<Ordering> orderings;
 
     /**
+     * @param config the settings of the service that runs the query: its prefix and naming strategy
      * @param selection stored names of the fields to fetch, or null to fetch whole documents
      * @throws IllegalArgumentException if size is below 1, the query has no explicit orderBy, or it sets a limit,
      *     offset or cursor
      * @throws PersistenceException if the query cannot be built
      */
-    public PageRequest(final Firestore firestore, final QueryBuilder<?> query, final List<String> selection,
-                       final Function<DocumentSnapshot, R> reader, final int size) {
+    public PageRequest(final Firestore firestore, final PersistenceConfig config, final QueryBuilder<?> query,
+                       final List<String> selection, final Function<DocumentSnapshot, R> reader, final int size) {
         if (size < 1) {
             throw new IllegalArgumentException("Page size must be at least 1, got " + size);
         }
-        final List<Ordering> queryOrderings = query.getOrderings();
+        final List<Ordering> queryOrderings = query.getOrderings(config.getNamingStrategy());
         if (queryOrderings.isEmpty()) {
             throw new IllegalArgumentException("A paged query needs at least one explicit orderBy");
         }
@@ -60,7 +62,7 @@ public final class PageRequest<R> {
         this.size = size;
         this.orderings = queryOrderings;
         try {
-            this.baseQuery = baseQuery(firestore, query, selection, queryOrderings);
+            this.baseQuery = baseQuery(firestore, config, query, selection, queryOrderings);
         } catch (RuntimeException e) {
             throw new PersistenceException(e);
         }
@@ -135,10 +137,11 @@ public final class PageRequest<R> {
 
     // the user's query, its selection plus the ordering fields, and the document id tie-breaker unless the
     // query already orders on the document id (Firestore allows no ordering after it)
-    private static com.google.cloud.firestore.Query baseQuery(final Firestore firestore, final QueryBuilder<?> query,
+    private static com.google.cloud.firestore.Query baseQuery(final Firestore firestore, final PersistenceConfig config,
+                                                              final QueryBuilder<?> query,
                                                               final List<String> selection,
                                                               final List<Ordering> orderings) {
-        com.google.cloud.firestore.Query built = QueryAdapter.toFirebaseQuery(firestore, query);
+        com.google.cloud.firestore.Query built = QueryAdapter.toFirebaseQuery(firestore, query, config);
         if (selection != null) {
             built = built.select(withOrderingFields(selection, orderings).toArray(String[]::new));
         }

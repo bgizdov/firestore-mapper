@@ -14,8 +14,6 @@ import io.github.bgizdov.firestore.mapper.metadata.AttributeValue;
 import io.github.bgizdov.firestore.mapper.metadata.RemoveAttribute;
 import io.github.bgizdov.firestore.mapper.metadata.SetAttribute;
 import io.github.bgizdov.firestore.mapper.metadata.UpdateAttribute;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
@@ -28,18 +26,8 @@ import java.util.List;
  */
 class EntityHelperImplPrefixTest {
 
-    private final EntityHelper entityHelper = EntityHelper.INSTANCE;
-
-    @BeforeEach
-    void setUp() {
-        entityHelper.setCollectionNamePrefix("pre_");
-    }
-
-    @AfterEach
-    void tearDown() {
-        // The helper is a shared singleton: leave it as the other tests expect.
-        entityHelper.setCollectionNamePrefix("");
-    }
+    private final EntityHelper entityHelper =
+            new EntityHelperImpl(PersistenceConfig.builder().collectionPrefix("pre_").build());
 
     @Test
     void keyPathOfATopLevelEntityHasThePrefix() {
@@ -99,11 +87,31 @@ class EntityHelperImplPrefixTest {
 
     @Test
     void withoutAPrefixPathsAreUnchanged() {
-        entityHelper.setCollectionNamePrefix("");
+        final EntityHelper plain = new EntityHelperImpl(PersistenceConfig.builder().build());
 
-        final String keyPath = entityHelper.getDocumentPath(SetAttribute.Helper.getKeys(
+        final String keyPath = plain.getDocumentPath(SetAttribute.Helper.getKeys(
                 SetAttribute.withKeys(TestChildClass_.testId, "t1").withKey(TestChildClass_.id, "c1")));
 
         assertEquals("pre_test/t1/child/c1", keyPath);
+    }
+
+    /** Two helpers with different prefixes in one JVM build their own paths. */
+    @Test
+    void eachHelperUsesItsOwnPrefix() {
+        final EntityHelper other = new EntityHelperImpl(PersistenceConfig.builder().collectionPrefix("fu_").build());
+        final TestItemClass item = new TestItemClass();
+        item.setId("i1");
+        item.setTestId("t1");
+
+        assertEquals("fu_test/t1/fu_item/i1", other.getDocumentPath(item));
+        assertEquals("pre_test/t1/pre_item/i1", entityHelper.getDocumentPath(item));
+        assertEquals("fu_item", other.getMappedCollection(TestItemClass.class));
+        assertEquals("pre_item", entityHelper.getMappedCollection(TestItemClass.class));
+    }
+
+    @Test
+    void aHelperNeedsAConfig() {
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new EntityHelperImpl(null))
+                .isInstanceOf(NullPointerException.class).hasMessage("config");
     }
 }

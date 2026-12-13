@@ -10,13 +10,21 @@ import io.github.bgizdov.firestore.mapper.entity.TestGrandChildClass;
 import io.github.bgizdov.firestore.mapper.entity.TestItemClass;
 import io.github.bgizdov.firestore.mapper.entity.TestItemClass_;
 import io.github.bgizdov.firestore.mapper.entity.TestSubItemClass;
+import io.github.bgizdov.firestore.mapper.entity.TestSubItemClass_;
+import io.github.bgizdov.firestore.mapper.exception.PersistenceException;
 import io.github.bgizdov.firestore.mapper.metadata.AttributeValue;
 import io.github.bgizdov.firestore.mapper.provider.firestore.EntityHelper;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
+import io.github.bgizdov.firestore.mapper.provider.firestore.EntityHelperImpl;
+import io.github.bgizdov.firestore.mapper.provider.firestore.PersistenceConfig;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Reads built with subCollection must look at the path writes use. A parent named by class
@@ -25,19 +33,13 @@ import java.util.Arrays;
  */
 class QueryBuilderTest {
 
-    @BeforeEach
-    void setUp() {
-        EntityHelper.INSTANCE.setCollectionNamePrefix("pre_");
-    }
-
-    @AfterEach
-    void tearDown() {
-        EntityHelper.INSTANCE.setCollectionNamePrefix("");
-    }
+    private static final PersistenceConfig PREFIXED = PersistenceConfig.builder().collectionPrefix("pre_").build();
+    private static final PersistenceConfig PLAIN = PersistenceConfig.builder().build();
+    private static final EntityHelper HELPER = new EntityHelperImpl(PREFIXED);
 
     @Test
     void topLevelCollectionHasThePrefix() {
-        assertEquals("pre_test", collection(TestClass.class).getPath());
+        assertEquals("pre_test", collection(TestClass.class).resolvePath(PREFIXED));
     }
 
     @Test
@@ -48,8 +50,8 @@ class QueryBuilderTest {
         // TestChildClass declares @Parent(collection = "pre_test"): written at that literal path
         final TestChildClass child = new TestChildClass();
         child.setTestId("t1");
-        assertEquals("pre_test/t1/pre_child", query.getPath());
-        assertEquals(EntityHelper.INSTANCE.getCollectionPath(child), query.getPath());
+        assertEquals("pre_test/t1/pre_child", query.resolvePath(PREFIXED));
+        assertEquals(HELPER.getCollectionPath(child), query.resolvePath(PREFIXED));
     }
 
     @Test
@@ -59,16 +61,16 @@ class QueryBuilderTest {
 
         final TestItemClass item = new TestItemClass();
         item.setTestId("t1");
-        assertEquals("pre_test/t1/pre_item", query.getPath());
-        assertEquals(EntityHelper.INSTANCE.getCollectionPath(item), query.getPath());
+        assertEquals("pre_test/t1/pre_item", query.resolvePath(PREFIXED));
+        assertEquals(HELPER.getCollectionPath(item), query.resolvePath(PREFIXED));
     }
 
     @Test
     void documentInSubCollection() {
         assertEquals("pre_test/t1/pre_child/c1", collection(TestClass.class).withId("t1")
-            .subCollection(TestChildClass.class).withId("c1").getPath());
+            .subCollection(TestChildClass.class).withId("c1").resolvePath(PREFIXED));
         assertEquals("pre_test/t1/pre_item/i1", collection(TestClass.class).withId("t1")
-            .subCollection(TestItemClass.class).withId("i1").getPath());
+            .subCollection(TestItemClass.class).withId("i1").resolvePath(PREFIXED));
     }
 
     @Test
@@ -79,8 +81,8 @@ class QueryBuilderTest {
         final TestSubItemClass sub = new TestSubItemClass();
         sub.setTestId("t1");
         sub.setItemId("i1");
-        assertEquals("pre_test/t1/pre_item/i1/pre_sub", query.getPath());
-        assertEquals(EntityHelper.INSTANCE.getCollectionPath(sub), query.getPath());
+        assertEquals("pre_test/t1/pre_item/i1/pre_sub", query.resolvePath(PREFIXED));
+        assertEquals(HELPER.getCollectionPath(sub), query.resolvePath(PREFIXED));
     }
 
     @Test
@@ -92,22 +94,22 @@ class QueryBuilderTest {
         final TestGrandChildClass grandChild = new TestGrandChildClass();
         grandChild.setTestId("t1");
         grandChild.setChildId("c1");
-        assertEquals("pre_test/t1/pre_child/c1/pre_grandchild", query.getPath());
-        assertEquals(EntityHelper.INSTANCE.getCollectionPath(grandChild), query.getPath());
+        assertEquals("pre_test/t1/pre_child/c1/pre_grandchild", query.resolvePath(PREFIXED));
+        assertEquals(HELPER.getCollectionPath(grandChild), query.resolvePath(PREFIXED));
     }
 
     @Test
     void childWithoutParentKeepsTheQueriedPath() {
         assertEquals("pre_test/t1/pre_test", collection(TestClass.class).withId("t1")
-            .subCollection(TestClass.class).getPath());
+            .subCollection(TestClass.class).resolvePath(PREFIXED));
     }
 
     @Test
     void subCollectionAfterWithKey() {
         assertEquals("pre_test/t1/pre_child", QueryBuilder.withKey(TestClass_.testId, "t1")
-            .subCollection(TestChildClass.class).getPath());
+            .subCollection(TestChildClass.class).resolvePath(PREFIXED));
         assertEquals("pre_test/t1/pre_item", QueryBuilder.withKey(TestClass_.testId, "t1")
-            .subCollection(TestItemClass.class).getPath());
+            .subCollection(TestItemClass.class).resolvePath(PREFIXED));
     }
 
     @Test
@@ -115,23 +117,98 @@ class QueryBuilderTest {
         final QueryBuilder<TestItemClass> query = QueryBuilder.withKeys(Arrays.asList(
             AttributeValue.of(TestItemClass_.testId, "t1"), AttributeValue.of(TestItemClass_.id, "i1")));
 
-        assertEquals("pre_test/t1/pre_item/i1", query.getPath());
-        assertEquals("pre_test/t1/pre_item/i1/pre_sub", query.subCollection(TestSubItemClass.class).getPath());
+        assertEquals("pre_test/t1/pre_item/i1", query.resolvePath(PREFIXED));
+        assertEquals("pre_test/t1/pre_item/i1/pre_sub", query.subCollection(TestSubItemClass.class).resolvePath(PREFIXED));
     }
 
     @Test
     void subCollectionOfAnExplicitPath() {
         assertEquals("custom/pre_child",
-            collection("custom", TestClass.class).subCollection(TestChildClass.class).getPath());
+            collection("custom", TestClass.class).subCollection(TestChildClass.class).resolvePath(PREFIXED));
     }
 
     @Test
     void withoutPrefixNothingChanges() {
-        EntityHelper.INSTANCE.setCollectionNamePrefix("");
-
         assertEquals("test/t1/child", collection(TestClass.class).withId("t1")
-            .subCollection(TestChildClass.class).getPath());
+            .subCollection(TestChildClass.class).resolvePath(PLAIN));
         assertEquals("test/t1/item", collection(TestClass.class).withId("t1")
-            .subCollection(TestItemClass.class).getPath());
+            .subCollection(TestItemClass.class).resolvePath(PLAIN));
+    }
+
+    /** A query holds no settings: the service that runs it resolves the path with its own prefix. */
+    @Test
+    void oneQueryResolvesUnderEachConfig() {
+        final QueryBuilder<TestSubItemClass> query = collection(TestClass.class).withId("t1")
+            .subCollection(TestItemClass.class).withId("i1").subCollection(TestSubItemClass.class);
+        final QueryBuilder<TestItemClass> byKeys = QueryBuilder.withKeys(Arrays.asList(
+            AttributeValue.of(TestItemClass_.testId, "t1"), AttributeValue.of(TestItemClass_.id, "i1")));
+        final PersistenceConfig other = PersistenceConfig.builder().collectionPrefix("fu_").build();
+
+        assertEquals("pre_test/t1/pre_item/i1/pre_sub", query.resolvePath(PREFIXED));
+        assertEquals("test/t1/item/i1/sub", query.resolvePath(PLAIN));
+        assertEquals("fu_test/t1/fu_item/i1/fu_sub", query.resolvePath(other));
+        assertEquals("pre_test/t1/pre_item/i1", byKeys.resolvePath(PREFIXED));
+        assertEquals("test/t1/item/i1", byKeys.resolvePath(PLAIN));
+        assertEquals("fu_test/t1/fu_item/i1/fu_sub", byKeys.subCollection(TestSubItemClass.class).resolvePath(other));
+        assertEquals("pre_test/t1/pre_item/i1/x", byKeys.withPath("/x").resolvePath(PREFIXED));
+        assertEquals("test/t1/item/i1", byKeys.resultType(Object.class).resolvePath(PLAIN));
+    }
+
+    @Test
+    void resolvingNeedsAConfig() {
+        assertThatThrownBy(() -> collection(TestClass.class).resolvePath(null))
+            .isInstanceOf(NullPointerException.class).hasMessage("config");
+    }
+
+    @Test
+    void withKeysRejectsNoKeys() {
+        assertThatThrownBy(() -> QueryBuilder.withKeys(null))
+            .isExactlyInstanceOf(IllegalArgumentException.class).hasMessage("key Attriutes are required");
+        assertThatThrownBy(() -> QueryBuilder.withKeys(Collections.emptyList()))
+            .isExactlyInstanceOf(IllegalArgumentException.class).hasMessage("key Attriutes are required");
+    }
+
+    @Test
+    void withKeysRejectsAMissingIdWhenCalled() {
+        assertThatThrownBy(() -> QueryBuilder.withKeys(Arrays.asList(
+                AttributeValue.of(TestSubItemClass_.itemId, "i1"), AttributeValue.of(TestSubItemClass_.testId, "t1"))))
+            .isExactlyInstanceOf(PersistenceException.class)
+            .cause().isExactlyInstanceOf(NullPointerException.class).hasMessage("Id/IdReferences are required: id");
+        assertThatThrownBy(() -> QueryBuilder.withKey(TestClass_.testId, null))
+            .isExactlyInstanceOf(PersistenceException.class)
+            .cause().hasMessage("Id/IdReferences are required: testId");
+    }
+
+    @Test
+    void withKeysRejectsAMissingIdReferenceWhenCalled() {
+        assertThatThrownBy(() -> QueryBuilder.withKeys(Arrays.asList(
+                AttributeValue.of(TestSubItemClass_.itemId, "i1"), AttributeValue.of(TestSubItemClass_.id, "s1"))))
+            .isExactlyInstanceOf(PersistenceException.class)
+            .cause().isExactlyInstanceOf(NullPointerException.class).hasMessage("Id/IdReferences are required: testId");
+    }
+
+    @Test
+    void withKeysRejectsAMissingParentIdWhenCalled() {
+        assertThatThrownBy(() -> QueryBuilder.withKeys(Arrays.asList(
+                AttributeValue.of(TestSubItemClass_.testId, "t1"), AttributeValue.of(TestSubItemClass_.id, "s1"))))
+            .isExactlyInstanceOf(NullPointerException.class)
+            .hasMessage("parent id cannot be null: itemId");
+        assertThatThrownBy(() -> QueryBuilder.withKeys(Arrays.asList(
+                AttributeValue.of(TestItemClass_.testId, null), AttributeValue.of(TestItemClass_.id, "i1"))))
+            .isExactlyInstanceOf(NullPointerException.class)
+            .hasMessage("parent id cannot be null: testId");
+    }
+
+    @Test
+    void withKeysKeepsItsOwnCopyOfTheKeys() {
+        final List<AttributeValue<TestItemClass, ?>> keys = new ArrayList<>(Arrays.asList(
+            AttributeValue.of(TestItemClass_.testId, "t1"), AttributeValue.of(TestItemClass_.id, "i1")));
+        final QueryBuilder<TestItemClass> query = QueryBuilder.withKeys(keys);
+
+        keys.set(1, AttributeValue.of(TestItemClass_.id, "other"));
+
+        assertThat(query.resolvePath(PLAIN)).isEqualTo("test/t1/item/i1");
+        assertThat(query.getResultType()).isEqualTo(TestItemClass.class);
+        assertThat(query.isCollectionGroup()).isFalse();
     }
 }

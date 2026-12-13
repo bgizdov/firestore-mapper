@@ -8,21 +8,15 @@ import io.github.bgizdov.firestore.mapper.it.entity.Account;
 import io.github.bgizdov.firestore.mapper.it.entity.Person;
 import io.github.bgizdov.firestore.mapper.it.entity.Product;
 import io.github.bgizdov.firestore.mapper.metadata.Attribute;
-import io.github.bgizdov.firestore.mapper.provider.firestore.EntityHelper;
 import io.github.bgizdov.firestore.mapper.provider.firestore.PersistenceServiceFactory;
 import io.github.bgizdov.firestore.mapper.util.PropertyNamingStrategies;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Field;
 import java.util.Map;
+import java.util.Optional;
 
 class AggregationTest {
-
-    @AfterEach
-    void restoreNaming() {
-        EntityHelper.INSTANCE.setPropertyNamingStrategy(null);
-    }
 
     private static <T, V extends Number> Attribute<T, V> attr(final Class<T> type, final String name) {
         return new Attribute<>() {
@@ -91,13 +85,17 @@ class AggregationTest {
     }
 
     @Test
-    void storedNameUsesNamingStrategy() {
+    void storedNameUsesTheStrategyOfTheExecutingService() {
         final Attribute<Person, Number> attribute = attr(Person.class, "lastModified");
-        assertThat(Aggregation.sum(attribute).storedName()).isEqualTo("lastModified");
-        EntityHelper.INSTANCE.setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE);
-        assertThat(Aggregation.sum(attribute).storedName()).isEqualTo("last_modified");
-        assertThat(Aggregation.average(attribute).toAggregateField())
+        final Aggregation<Person, Optional<Double>> average = Aggregation.average(attribute);
+
+        assertThat(Aggregation.sum(attribute).storedName(PropertyNamingStrategies.NONE)).isEqualTo("lastModified");
+        assertThat(Aggregation.sum(attribute).storedName(PropertyNamingStrategies.SNAKE_CASE)).isEqualTo("last_modified");
+        assertThat(average.toAggregateField(PropertyNamingStrategies.SNAKE_CASE))
             .isEqualTo(AggregateField.average("last_modified"));
+        assertThat(average.toAggregateField(PropertyNamingStrategies.NONE))
+            .isEqualTo(AggregateField.average("lastModified"));
+        assertThat(Aggregation.<Person>count().storedName(PropertyNamingStrategies.SNAKE_CASE)).isNull();
     }
 
     @Test

@@ -255,6 +255,19 @@ public class BeanMapper<T> {
         return Optional.ofNullable(version);
     }
 
+    /** The {@code @Version} of {@code object} as a {@code Timestamp}; empty without a version field or value. */
+    public Optional<Timestamp> getVersionValue(final T object) {
+        if (this.version == null) {
+            return Optional.empty();
+        }
+        final Object value = getValue(object, this.version);
+        if (value instanceof Instant) {
+            final Instant instant = (Instant) value;
+            return Optional.of(Timestamp.ofTimeSecondsAndNanos(instant.getEpochSecond(), instant.getNano()));
+        }
+        return Optional.ofNullable((Timestamp) value);
+    }
+
     /**
      * Sets the {@code @Version} property of {@code object}, if the class has one, to {@code version},
      * converted to an {@code Instant} when the field is one.

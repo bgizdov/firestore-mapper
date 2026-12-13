@@ -14,7 +14,6 @@ import io.github.bgizdov.firestore.mapper.metadata.Value;
 import io.github.bgizdov.firestore.mapper.util.*;
 
 import com.google.cloud.Timestamp;
-import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Date;
 import java.util.List;
@@ -26,8 +25,12 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 public class EntityHelperImpl implements EntityHelper {
-    private PropertyNamingStrategy propertyNamingStrategy;
-    private String collectionNamePrefix = "";
+    private final String collectionNamePrefix;
+
+    /** A helper that builds paths with the collection prefix of {@code config}. */
+    public EntityHelperImpl(final PersistenceConfig config) {
+        this.collectionNamePrefix = Objects.requireNonNull(config, "config").getCollectionPrefix();
+    }
 
     @Override
     public <T> String getDocumentPath(final T entity) {
@@ -145,12 +148,7 @@ public class EntityHelperImpl implements EntityHelper {
     @Override
     @SuppressWarnings("unchecked")
     public <T> Optional<Timestamp> getVersion(final T entity) {
-        final BeanMapper<T> beanMapper = ClassMapper.getBeanMapper((Class<T>) entity.getClass());
-        return beanMapper.getVersion()
-                .map(property -> beanMapper.getValue(entity, property))
-                .map(value -> value instanceof Instant
-                        ? Timestamp.ofTimeSecondsAndNanos(((Instant) value).getEpochSecond(), ((Instant) value).getNano())
-                        : (Timestamp) value);
+        return ClassMapper.getBeanMapper((Class<T>) entity.getClass()).getVersionValue(entity);
     }
 
     @Override
@@ -305,21 +303,5 @@ public class EntityHelperImpl implements EntityHelper {
         final BeanMapper<T> beanMapper = ClassMapper.getBeanMapper((Class<T>) entity.getClass());
         return Objects.requireNonNull(beanMapper.getValue(entity, declaredField.getField()),
                 "parent id cannot be null: " + declaredField.getField()).toString();
-    }
-
-    public PropertyNamingStrategy getPropertyNamingStrategy() {
-        if (Objects.isNull(propertyNamingStrategy)) {
-            return PropertyNamingStrategies.NONE;
-        }
-        return propertyNamingStrategy;
-    }
-
-    public void setPropertyNamingStrategy(PropertyNamingStrategy propertyNamingStrategy) {
-        this.propertyNamingStrategy = propertyNamingStrategy;
-    }
-
-    @Override
-    public void setCollectionNamePrefix(String collectionNamePrefix) {
-        this.collectionNamePrefix = collectionNamePrefix;
     }
 }

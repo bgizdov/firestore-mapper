@@ -6,12 +6,14 @@ import io.github.bgizdov.firestore.mapper.query.Query;
 
 public class QueryAdapter {
 
-    public static <T> com.google.cloud.firestore.Query toFirebaseQuery(final Firestore firestore, final Query<T> query) {
+    /** The SDK query for {@code query} under the settings of the service that runs it. */
+    public static <T> com.google.cloud.firestore.Query toFirebaseQuery(final Firestore firestore, final Query<T> query,
+                                                                        final PersistenceConfig config) {
         final QueryBuilder<T> queryBuilder = (QueryBuilder<T>) query;
-        final String path = queryBuilder.getPath();
+        final String path = queryBuilder.resolvePath(config);
         if (queryBuilder.isCollectionGroup()) {
-            return queryBuilder.build(firestore.collectionGroup(path));
+            return queryBuilder.build(firestore.collectionGroup(path), config.getNamingStrategy());
         }
-        return queryBuilder.build(firestore.collection(path));
+        return queryBuilder.build(firestore.collection(path), config.getNamingStrategy());
     }
 }

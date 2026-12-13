@@ -326,23 +326,18 @@ class VersionIT extends EmulatorTestSupport {
 
     @Test
     void dottedStoredKeyIsOneTopLevelField() {
-        // DottedAccount is first mapped here, so its mapping is cached with LOWER_DOT_CASE
         final PersistenceService dotted = PersistenceServiceFactory.create(
             firestore, PersistenceConfig.builder().namingStrategy(PropertyNamingStrategies.LOWER_DOT_CASE).build());
-        try {
-            final DottedAccount account = new DottedAccount();
-            account.setId("d1");
-            account.setOwnerName("ann");
-            dotted.create(account);
-            account.setOwnerName("bob");
+        final DottedAccount account = new DottedAccount();
+        account.setId("d1");
+        account.setOwnerName("ann");
+        dotted.create(account);
+        account.setOwnerName("bob");
 
-            dotted.set(account);
+        dotted.set(account);
 
-            final Map<String, Object> raw = rawDocument("dotted_account/d1");
-            assertThat(raw).containsEntry("owner.name", "bob").doesNotContainKey("owner");
-        } finally {
-            PersistenceServiceFactory.create(firestore);
-        }
+        final Map<String, Object> raw = rawDocument("dotted_account/d1");
+        assertThat(raw).containsEntry("owner.name", "bob").doesNotContainKey("owner");
     }
 
     @Test

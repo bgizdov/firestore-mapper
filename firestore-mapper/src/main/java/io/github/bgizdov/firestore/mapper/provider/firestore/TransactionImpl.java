@@ -19,21 +19,24 @@ public class TransactionImpl extends WriteBatchImpl implements Transaction {
     private final Firestore firestore;
     private final com.google.cloud.firestore.Transaction transaction;
     private final EntityHelper entityHelper;
+    private final PersistenceConfig config;
     private final PropertyNamingStrategy namingStrategy;
 
+    /** A transaction that reads and writes with the settings of the service that runs it. */
     TransactionImpl(final Firestore firestore, final com.google.cloud.firestore.Transaction transaction,
-                    final PropertyNamingStrategy namingStrategy) {
-        super(firestore, transaction, namingStrategy);
+                    final PersistenceConfig config) {
+        super(firestore, transaction, config);
         this.firestore = firestore;
         this.transaction = transaction;
-        this.entityHelper = EntityHelperImpl.INSTANCE;
-        this.namingStrategy = namingStrategy;
+        this.entityHelper = new EntityHelperImpl(config);
+        this.config = config;
+        this.namingStrategy = config.getNamingStrategy();
     }
 
     @Override
     public <T> List<T> get(final io.github.bgizdov.firestore.mapper.query.Query<T> queryBuilder) {
         try {
-            final Query query = QueryAdapter.toFirebaseQuery(firestore, queryBuilder);
+            final Query query = QueryAdapter.toFirebaseQuery(firestore, queryBuilder, config);
             return transaction
                     .get(query)
                     .get()
@@ -54,7 +57,7 @@ public class TransactionImpl extends WriteBatchImpl implements Transaction {
     public <T> Optional<T> findById(final io.github.bgizdov.firestore.mapper.query.Query<T> query) {
         try {
             final QueryBuilder<T> queryBuilder = (QueryBuilder<T>) query;
-            final DocumentReference document = firestore.document(queryBuilder.getPath());
+            final DocumentReference document = firestore.document(queryBuilder.resolvePath(config));
             final DocumentSnapshot documentSnapshot = transaction.get(document).get();
             final T object = ClassMapperHelper.toObject(queryBuilder.getResultType(), documentSnapshot, namingStrategy);
             return Optional.ofNullable(object)

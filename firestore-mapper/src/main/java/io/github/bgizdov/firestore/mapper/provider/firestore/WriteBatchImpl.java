@@ -44,12 +44,12 @@ public class WriteBatchImpl implements WriteBatch {
     /** The exception this batch raised for an entity it could not write with its version, if any. */
     private RuntimeException rejection;
 
-    WriteBatchImpl(final Firestore firestore, final UpdateBuilder updateBuilder,
-                   final PropertyNamingStrategy namingStrategy) {
+    /** A batch that writes with the settings of the service that opened it. */
+    WriteBatchImpl(final Firestore firestore, final UpdateBuilder updateBuilder, final PersistenceConfig config) {
         this.firestore = firestore;
         this.updateBuilder = updateBuilder;
-        this.entityHelper = EntityHelperImpl.INSTANCE;
-        this.namingStrategy = namingStrategy;
+        this.entityHelper = new EntityHelperImpl(config);
+        this.namingStrategy = config.getNamingStrategy();
         this.attributeValueHelper = new AttributeValueHelper(namingStrategy);
     }
 

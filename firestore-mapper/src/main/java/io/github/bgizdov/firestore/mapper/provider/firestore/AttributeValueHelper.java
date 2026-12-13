@@ -1,7 +1,6 @@
 package io.github.bgizdov.firestore.mapper.provider.firestore;
 
 import com.google.cloud.firestore.FieldPath;
-import io.github.bgizdov.firestore.mapper.exception.PersistenceException;
 import io.github.bgizdov.firestore.mapper.metadata.AttributeValue;
 import io.github.bgizdov.firestore.mapper.metadata.MapAttributeValue;
 import io.github.bgizdov.firestore.mapper.metadata.ValuePath;
@@ -9,8 +8,6 @@ import io.github.bgizdov.firestore.mapper.util.BeanMapper;
 import io.github.bgizdov.firestore.mapper.util.ClassMapper;
 import io.github.bgizdov.firestore.mapper.util.PropertyNamingStrategy;
 
-import java.lang.reflect.Constructor;
-import java.lang.reflect.Field;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -19,26 +16,11 @@ import java.util.stream.Collectors;
 
 public class AttributeValueHelper {
 
-    private final EntityHelper entityHelper;
     private final PropertyNamingStrategy namingStrategy;
 
     /** A helper that writes stored names with {@code namingStrategy}, the strategy of the service it serves. */
     public AttributeValueHelper(final PropertyNamingStrategy namingStrategy) {
-        entityHelper = EntityHelper.INSTANCE;
         this.namingStrategy = Objects.requireNonNull(namingStrategy, "namingStrategy");
-    }
-
-    public <T> T createEntity(final List<AttributeValue<T, ?>> attributeValues) {
-        try {
-            final Constructor<T> constructor = getDeclaringClass(attributeValues).getConstructor();
-            constructor.setAccessible(true);
-            final T entity = constructor.newInstance();
-            populateValues(entity, attributeValues);
-            entityHelper.validateIdsNotNull(entity);
-            return entity;
-        } catch (final Exception e) {
-            throw new PersistenceException(e);
-        }
     }
 
     public <T> List<FieldPath> getFieldPaths(final List<AttributeValue<T, ?>> attributeValues) {
@@ -46,38 +28,6 @@ public class AttributeValueHelper {
                 .stream()
                 .map(this::toFieldPath)
                 .collect(Collectors.toList());
-    }
-
-    private <T> void populateValues(final T entity, final List<AttributeValue<T, ?>> attributeValues) {
-        attributeValues
-                .forEach(attributeValue -> {
-                    final Field field = attributeValue.getAttribute().getField();
-                    field.setAccessible(true);
-                    try {
-                        if (MapAttributeValue.class.isAssignableFrom(attributeValue.getClass())) {
-                            field.set(entity, getMapValueForField(entity, attributeValue, field));
-                        } else {
-                            field.set(entity, attributeValue.getAttributeValue().getValue());
-                        }
-                    } catch (final IllegalAccessException e) {
-                        throw new PersistenceException(e);
-                    }
-                });
-    }
-
-    @SuppressWarnings("unchecked")
-    private <T> Map getMapValueForField(final T entity, final AttributeValue attributeValue, final Field field) throws IllegalAccessException {
-        final MapAttributeValue mapAttribute = (MapAttributeValue) attributeValue;
-        Map map = (Map) field.get(entity);
-        if (mapAttribute.isKeyUpdate()) {
-            if (map == null) {
-                map = new HashMap();
-            }
-            map.put(mapAttribute.getKey(), mapAttribute.getMapValue().getValue());
-        } else {
-            map = (Map) mapAttribute.getAttributeValue().getValue();
-        }
-        return map;
     }
 
     /**

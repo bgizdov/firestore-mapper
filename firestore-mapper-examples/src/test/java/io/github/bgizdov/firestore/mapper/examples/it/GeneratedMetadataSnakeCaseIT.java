@@ -7,7 +7,6 @@ import io.github.bgizdov.firestore.mapper.metadata.UpdateAttribute;
 import io.github.bgizdov.firestore.mapper.provider.firestore.PersistenceConfig;
 import io.github.bgizdov.firestore.mapper.provider.firestore.PersistenceServiceFactory;
 import io.github.bgizdov.firestore.mapper.util.PropertyNamingStrategies;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -23,12 +22,6 @@ class GeneratedMetadataSnakeCaseIT extends EmulatorSupport {
     protected PersistenceService createService(final Firestore firestore) {
         return PersistenceServiceFactory.create(firestore,
             PersistenceConfig.builder().namingStrategy(PropertyNamingStrategies.SNAKE_CASE).build());
-    }
-
-    /** The naming strategy is JVM-wide; put the default back for the other tests. */
-    @AfterEach
-    void restoreDefaultNaming() {
-        PersistenceServiceFactory.create(firestore);
     }
 
     private SnakeCaseBook book(final String id, final String title, final int year) {

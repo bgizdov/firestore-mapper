@@ -18,6 +18,6 @@ public final class PersistenceServiceFactory {
     /** A service with the given settings. */
     public static PersistenceService create(final Firestore firestore, final PersistenceConfig config) {
         Objects.requireNonNull(config, "config");
-        return new PersistenceServiceImpl(firestore, config.getNamingStrategy(), config.getCollectionPrefix());
+        return new PersistenceServiceImpl(firestore, config);
     }
 }

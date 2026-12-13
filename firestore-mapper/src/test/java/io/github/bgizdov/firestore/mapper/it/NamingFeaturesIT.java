@@ -18,7 +18,6 @@ import io.github.bgizdov.firestore.mapper.query.AggregationResult;
 import io.github.bgizdov.firestore.mapper.query.Page;
 import io.github.bgizdov.firestore.mapper.util.PropertyNamingStrategies;
 import org.assertj.core.api.InstanceOfAssertFactories;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
@@ -26,20 +25,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-/**
- * The 2.2.0 features under SNAKE_CASE. The mapping of a class is cached with the strategy in force when it is first
- * used, so this IT has its own fixture classes (SnakeMetric) and puts the defaults back afterwards.
- */
+/** The 2.2.0 features under SNAKE_CASE, with this IT's own fixture classes (SnakeMetric). */
 class NamingFeaturesIT extends EmulatorTestSupport {
 
     @Override
     protected PersistenceService createService(final Firestore firestore) {
         return PersistenceServiceFactory.create(firestore, PersistenceConfig.builder().namingStrategy(PropertyNamingStrategies.SNAKE_CASE).build());
-    }
-
-    @AfterEach
-    void restoreDefaults() {
-        PersistenceServiceFactory.create(firestore);
     }
 
     private void metric(final String id, final String firstName, final int score) {

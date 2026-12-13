@@ -26,7 +26,6 @@ import io.github.bgizdov.firestore.mapper.provider.firestore.PersistenceConfig;
 import io.github.bgizdov.firestore.mapper.provider.firestore.PersistenceServiceFactory;
 import io.github.bgizdov.firestore.mapper.provider.firestore.query.QueryBuilder;
 import io.github.bgizdov.firestore.mapper.util.PropertyNamingStrategies;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
@@ -57,15 +56,6 @@ class NamingAndPrefixIT extends EmulatorTestSupport {
             service = PersistenceServiceFactory.create(firestore,
                 PersistenceConfig.builder().collectionPrefix("fu_").namingStrategy(PropertyNamingStrategies.SNAKE_CASE).build());
         }
-    }
-
-    /**
-     * The naming strategy and the prefix live in a process-wide singleton and the bean mappers are cached per
-     * class, so this class uses its own fixture classes and puts the defaults back afterwards.
-     */
-    @AfterEach
-    void restoreDefaults() {
-        PersistenceServiceFactory.create(firestore);
     }
 
     private SnakeAudit audit(final String id, final String displayName) {
@@ -233,7 +223,9 @@ class NamingAndPrefixIT extends EmulatorTestSupport {
 
         assertThat(byKeys).isPresent();
         assertThat(byKeys.get().getSalary()).isEqualTo(10);
-        assertThat(QueryBuilder.withKeys(employeeKeys("p1", "e1")).getPath()).isEqualTo("fu_person/p1/fu_employee/e1");
+        assertThat(QueryBuilder.withKeys(employeeKeys("p1", "e1"))
+            .resolvePath(PersistenceConfig.builder().collectionPrefix("fu_").build()))
+            .isEqualTo("fu_person/p1/fu_employee/e1");
     }
 
     @Test
