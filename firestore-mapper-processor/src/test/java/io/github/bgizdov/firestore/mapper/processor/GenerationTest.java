@@ -135,6 +135,90 @@ class GenerationTest {
         assertThat(metadata.getDeclaredField("salary").get(null)).isNotInstanceOf(MapAttribute.class);
     }
 
+    static final String NOTE = """
+            package com.example;
+
+            import io.github.bgizdov.firestore.mapper.entity.CreateTime;
+            import io.github.bgizdov.firestore.mapper.entity.Entity;
+            import io.github.bgizdov.firestore.mapper.entity.Id;
+            import io.github.bgizdov.firestore.mapper.entity.Parent;
+            import io.github.bgizdov.firestore.mapper.entity.Version;
+
+            import java.time.Instant;
+            import java.util.Date;
+            import java.util.List;
+            import java.util.Map;
+
+            @Entity("notes")
+            public record Note(@Id String id, @Parent(Person.class) String personId, int stars, List<String> tags,
+                               Map<String, Long> counts, @CreateTime Date created, @Version Instant version) {
+                public static final String COLLECTION = "notes";
+
+                public Note {
+                    tags = tags == null ? null : List.copyOf(tags);
+                }
+            }
+            """;
+
+    static final String NOTE_METADATA = """
+            package com.example;
+
+            import io.github.bgizdov.firestore.mapper.metadata.Attribute;
+            import io.github.bgizdov.firestore.mapper.metadata.Attributes;
+            import io.github.bgizdov.firestore.mapper.metadata.MapAttribute;
+            import io.github.bgizdov.firestore.mapper.metadata.Metadata;
+            import java.time.Instant;
+            import java.util.Date;
+            import java.util.List;
+            import javax.annotation.processing.Generated;
+
+            @Generated("io.github.bgizdov.firestore.mapper.processor.MetadataGenerator")
+            @Metadata(Note.class)
+            public final class Note_ {
+
+                public static final Attribute<Note, String> id;
+                public static final Attribute<Note, String> personId;
+                public static final Attribute<Note, Integer> stars;
+                public static final Attribute<Note, List<String>> tags;
+                public static final MapAttribute<Note, String, Long> counts;
+                public static final Attribute<Note, Date> created;
+                public static final Attribute<Note, Instant> version;
+
+                static {
+                    id = Attributes.attribute(Note.class, "id");
+                    personId = Attributes.attribute(Note.class, "personId");
+                    stars = Attributes.attribute(Note.class, "stars");
+                    tags = Attributes.attribute(Note.class, "tags");
+                    counts = Attributes.mapAttribute(Note.class, "counts");
+                    created = Attributes.attribute(Note.class, "created");
+                    version = Attributes.attribute(Note.class, "version");
+                }
+
+                private Note_() {
+                }
+            }
+            """;
+
+    @Test
+    void aRecordEntityGetsAnAttributePerComponent() throws Exception {
+        final InMemoryCompiler.Result result = InMemoryCompiler.create()
+                .source("com.example.Person", PERSON)
+                .source("com.example.Note", NOTE)
+                .compile();
+
+        assertThat(result.success()).as(result.toString()).isTrue();
+        assertThat(result.diagnostics()).as(result.toString()).isEmpty();
+        assertThat(result.generated("com.example.Note_")).isEqualTo(NOTE_METADATA);
+        final ClassLoader loader = result.classLoader();
+        final Class<?> note = loader.loadClass("com.example.Note");
+        final Class<?> metadata = loader.loadClass("com.example.Note_");
+        for (String name : List.of("id", "personId", "stars", "tags", "counts", "created", "version")) {
+            final Attribute<?, ?> attribute = (Attribute<?, ?>) metadata.getDeclaredField(name).get(null);
+            assertThat(attribute.getField()).isEqualTo(note.getDeclaredField(name));
+            assertThat(attribute.getDeclaringType()).isEqualTo(note);
+        }
+    }
+
     @Test
     void everyNonStaticFieldGetsAnAttributeInDeclarationOrder() {
         final InMemoryCompiler.Result result = InMemoryCompiler.create().source("com.example.Audit", """

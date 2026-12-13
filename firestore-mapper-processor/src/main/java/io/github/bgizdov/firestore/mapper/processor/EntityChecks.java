@@ -22,8 +22,9 @@ import java.util.Set;
 
 /**
  * Compile-time versions of the entity checks the library makes at run time. Messages match the run-time ones where
- * one exists. Errors for declarations the library rejects; warnings for field types it refuses to serialize, since a
- * field without a getter is never serialized.
+ * one exists. Errors for declarations the library rejects. A field type the library refuses to serialize is a warning
+ * on a class, since a field without a getter is never serialized, and an error on a record, whose every component is
+ * stored.
  */
 final class EntityChecks {
 
@@ -44,12 +45,10 @@ final class EntityChecks {
         this.messager = messager;
     }
 
-    /** Check 1: whether the annotated type is a class at all. Reports and returns false otherwise. */
-    boolean isClass(final TypeElement entity) {
+    /** Check 1: whether the annotated type is a class or a record. Reports and returns false otherwise. */
+    boolean isClassOrRecord(final TypeElement entity) {
         final String problem;
-        if (entity.getKind() == ElementKind.RECORD) {
-            problem = "records cannot be entities before 3.0";
-        } else if (entity.getKind() == ElementKind.ENUM) {
+        if (entity.getKind() == ElementKind.ENUM) {
             problem = "an entity must be a class, not an enum";
         } else if (entity.getKind().isInterface()) {
             problem = "an entity must be a class, not an interface";
@@ -94,13 +93,16 @@ final class EntityChecks {
         for (String marker : List.of(Names.ID, Names.PARENT, Names.CREATE_TIME, Names.UPDATE_TIME)) {
             checkSingle(entity, hierarchy, marker);
         }
+        // a record component's field carries the component's annotations
+        final Diagnostic.Kind storedTypeKind = entity.getKind() == ElementKind.RECORD
+                ? Diagnostic.Kind.ERROR : Diagnostic.Kind.WARNING;
         for (VariableElement field : ElementFilter.fieldsIn(entity.getEnclosedElements())) {
             if (field.getModifiers().contains(Modifier.STATIC)) {
                 continue;
             }
             checkReference(field, Names.PARENT, "@Parent");
             checkReference(field, Names.ID_REFERENCE, "@IdReference");
-            checkStoredType(field);
+            checkStoredType(field, storedTypeKind);
         }
     }
 
@@ -155,14 +157,14 @@ final class EntityChecks {
     }
 
     /** Check 6: types the mapper refuses to serialize, unless the field is not stored as is. */
-    private void checkStoredType(final VariableElement field) {
+    private void checkStoredType(final VariableElement field, final Diagnostic.Kind kind) {
         if (field.getModifiers().contains(Modifier.TRANSIENT) || Annotations.has(field, Names.TRANSIENT)
                 || Annotations.has(field, Names.CONVERT)) {
             return;
         }
         final String problem = serializationProblem(field.asType(), new HashSet<>());
         if (problem != null) {
-            messager.printMessage(Diagnostic.Kind.WARNING, problem, field);
+            messager.printMessage(kind, problem, field);
         }
     }
 
