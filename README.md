@@ -8,7 +8,7 @@ A JPA-style object mapper for Google Cloud Firestore. You annotate plain Java cl
 <dependency>
     <groupId>io.github.bgizdov</groupId>
     <artifactId>firestore-mapper</artifactId>
-    <version>2.3.0</version>
+    <version>3.0.0</version>
 </dependency>
 ```
 
@@ -25,7 +25,7 @@ Add the annotation processor to the compiler, with the same version as the libra
             <path>
                 <groupId>io.github.bgizdov</groupId>
                 <artifactId>firestore-mapper-processor</artifactId>
-                <version>2.3.0</version>
+                <version>3.0.0</version>
             </path>
         </annotationProcessorPaths>
     </configuration>
@@ -77,7 +77,7 @@ Metadata classes fill themselves, so the factory needs no packages. Hand-written
 
 ## Documentation
 
-The [docs](docs/README.md) folder holds the guides. To move from jFirebase, see [docs/migrating-from-jfirebase.md](docs/migrating-from-jfirebase.md).
+The [docs](docs/README.md) folder holds the guides. To move from jFirebase, see [docs/migrating-from-jfirebase.md](docs/migrating-from-jfirebase.md). To upgrade from 2.x, see [upgrading from 2.x](docs/known-behaviours.md#upgrading-from-2x), which also covers the data mover for prefixed children.
 
 ## Build and test
 
