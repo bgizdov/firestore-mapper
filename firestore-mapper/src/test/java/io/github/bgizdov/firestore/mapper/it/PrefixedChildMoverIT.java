@@ -123,6 +123,17 @@ class PrefixedChildMoverIT extends EmulatorTestSupport {
     }
 
     @Test
+    void aClassGivenTwiceIsPlannedOnce() {
+        write2xEmployee("p1", "e1");
+
+        final MoveReport report = mover().entityClasses(PrefixedEmployee.class, PrefixedEmployee.class)
+            .entityClasses(PrefixedEmployee.class).dryRun(true).run();
+
+        assertThat(report.planned()).containsExactly(
+            new MoveReport.Move("person/p1/fu_employee/e1", "fu_person/p1/fu_employee/e1"));
+    }
+
+    @Test
     void runningAgainMovesNothing() {
         write2xEmployee("p1", "e1");
         write2xTimesheet("p1", "e1", "t1");

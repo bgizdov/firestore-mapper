@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -66,7 +67,7 @@ public final class PrefixedChildMover {
     private PrefixedChildMover(final Builder builder) {
         this.firestore = builder.firestore;
         this.config = builder.config;
-        this.entityClasses = List.copyOf(builder.entityClasses);
+        this.entityClasses = List.copyOf(new LinkedHashSet<>(builder.entityClasses));
         this.dryRun = builder.dryRun;
     }
 
