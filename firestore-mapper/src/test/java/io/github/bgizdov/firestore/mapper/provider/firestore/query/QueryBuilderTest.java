@@ -3,6 +3,8 @@ package io.github.bgizdov.firestore.mapper.provider.firestore.query;
 import static io.github.bgizdov.firestore.mapper.provider.firestore.query.QueryBuilder.collection;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import io.github.bgizdov.firestore.mapper.entity.Entity;
+import io.github.bgizdov.firestore.mapper.entity.EntityDeclarationException;
 import io.github.bgizdov.firestore.mapper.entity.TestChildClass;
 import io.github.bgizdov.firestore.mapper.entity.TestClass;
 import io.github.bgizdov.firestore.mapper.entity.TestClass_;
@@ -12,7 +14,9 @@ import io.github.bgizdov.firestore.mapper.entity.TestItemClass_;
 import io.github.bgizdov.firestore.mapper.entity.TestSubItemClass;
 import io.github.bgizdov.firestore.mapper.entity.TestSubItemClass_;
 import io.github.bgizdov.firestore.mapper.exception.PersistenceException;
+import io.github.bgizdov.firestore.mapper.metadata.Attribute;
 import io.github.bgizdov.firestore.mapper.metadata.AttributeValue;
+import io.github.bgizdov.firestore.mapper.metadata.Attributes;
 import io.github.bgizdov.firestore.mapper.provider.firestore.EntityHelper;
 import io.github.bgizdov.firestore.mapper.provider.firestore.EntityHelperImpl;
 import io.github.bgizdov.firestore.mapper.provider.firestore.PersistenceConfig;
@@ -197,6 +201,21 @@ class QueryBuilderTest {
                 AttributeValue.of(TestItemClass_.testId, null), AttributeValue.of(TestItemClass_.id, "i1"))))
             .isExactlyInstanceOf(NullPointerException.class)
             .hasMessage("parent id cannot be null: testId");
+    }
+
+    /** An entity without an {@code @Id} has no document to name by keys; that fails at the call, not when run. */
+    @Test
+    void withKeysRejectsAnEntityWithoutAnIdWhenCalled() {
+        final Attribute<NoIdEntity, String> name = Attributes.attribute(NoIdEntity.class, "name");
+
+        assertThatThrownBy(() -> QueryBuilder.withKey(name, "n1"))
+            .isExactlyInstanceOf(EntityDeclarationException.class)
+            .hasMessage("@Id not found for class: " + NoIdEntity.class);
+    }
+
+    @Entity("no_id")
+    public static class NoIdEntity {
+        private String name;
     }
 
     @Test

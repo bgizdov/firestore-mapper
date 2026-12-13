@@ -1,6 +1,7 @@
 package io.github.bgizdov.firestore.mapper.provider.firestore.query;
 
 import com.google.common.collect.Lists;
+import io.github.bgizdov.firestore.mapper.entity.EntityDeclarationException;
 import io.github.bgizdov.firestore.mapper.entity.EntityParentCache;
 import io.github.bgizdov.firestore.mapper.entity.EntityParentCache.FieldCollectionMapping;
 import io.github.bgizdov.firestore.mapper.exception.PersistenceException;
@@ -86,6 +87,7 @@ public final class QueryBuilder<T> extends QueryImpl<T> {
      * value. The keys are checked now; the path is built by the service that runs the query, with its prefix.
      *
      * @throws IllegalArgumentException if no keys are given
+     * @throws EntityDeclarationException if the entity has no {@code @Id} field
      * @throws PersistenceException if the {@code @Id} or an {@code @IdReference} value is missing
      * @throws NullPointerException if a parent id is missing
      */
@@ -132,8 +134,11 @@ public final class QueryBuilder<T> extends QueryImpl<T> {
         return config -> config.getCollectionPrefix() + collection;
     }
 
-    // the checks the key-list path makes when it is built, made now: ids first, then parent ids
+    // the checks the key-list path makes when it is built, made now: an @Id field, then id values, then parent ids
     private static <T> void requireKeys(final Class<T> type, final List<AttributeValue<T, ?>> keys) {
+        if (ClassMapper.getBeanMapper(type).getId().isEmpty()) {
+            throw new EntityDeclarationException("@Id not found for class: " + type);
+        }
         final Map<String, Object> values = new HashMap<>();
         keys.forEach(key -> values.put(key.getAttribute().getName(), key.getAttributeValue().getValue()));
         try {
