@@ -90,7 +90,7 @@ final List<Person> found = service.find(collection(Person.class).whereEqualTo("n
 
 The `Attribute` form translates the attribute name with the naming strategy of the service that runs the query. The `String` form does not translate the name. See [naming and prefix](naming-and-prefix.md).
 
-**Converted values.** If the field has [`@Convert`](types-and-polymorphism.md#convert-your-own-converter), the `Attribute` forms of the `where*` methods convert the value (each element for `whereIn`, `whereNotIn` and the array methods) to its stored type. The `String` forms, `where(Filter)`, the `MapAttribute` forms and the cursor values are not converted: pass the stored value there. A `BigDecimal` value in an `Attribute` form is sent as a double, by the exact-double rule of [BigDecimal](types-and-polymorphism.md#bigdecimal); 2.1.1 passed it through unconverted (see [upgrading from 2.1.1](known-behaviours.md#upgrading-from-211)).
+**Converted values.** If the field has [`@Convert`](types-and-polymorphism.md#convert-your-own-converter), the `Attribute` forms of the `where*` methods convert the value (each element for `whereIn`, `whereNotIn` and the array methods) to its stored type. The `String` forms, `where(Filter)`, the `MapAttribute` forms and the cursor values are not converted: pass the stored value there. A `BigDecimal` value in an `Attribute` form is sent as a double, by the exact-double rule of [BigDecimal](types-and-polymorphism.md#bigdecimal); 2.1.1 passed it through unconverted (see [upgrading from 2.1.1](known-behaviours.md#upgrading-from-211-to-22)).
 
 ### Map fields
 
@@ -189,16 +189,16 @@ The `Attribute` form uses the stored name, so it follows the naming strategy. Th
 final long adults = service.count(collection(Person.class).whereGreaterThan(Person_.age, 30));
 ```
 
-## `sum` by field name
+## `sum` by field name (deprecated)
 
-`sum(query, field)` sums a numeric field over the matching documents. The field is a `String` and is used as it is. The return type is `Object`. For an `Integer` field such as `Person.age` the result is a `Long`.
+`sum(query, field)` is deprecated since 3.0.0. It sums a numeric field over the matching documents. The field is a `String` and is used as it is, so it ignores the naming strategy, and the return type is `Object`. For an `Integer` field such as `Person.age` the result is a `Long`. Use the typed `sum(query, attribute)` below.
 
 <!-- snippet: QueryingExamples.java#sum -->
 ```java
 final Object totalAge = service.sum(collection(Person.class), "age");
 ```
 
-`count` and `sum` wrap a Firestore failure in a `PersistenceException`. The typed `sum` below is preferred: it uses the naming strategy.
+`count` and `sum` wrap a Firestore failure in a `PersistenceException`. The typed `sum` below replaces it: it uses the naming strategy.
 
 ## Typed aggregations
 

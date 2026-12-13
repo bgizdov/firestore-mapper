@@ -218,6 +218,7 @@ class QueryIT extends EmulatorTestSupport {
     }
 
     @Test
+    @SuppressWarnings("deprecation")
     void sumOfField() {
         final Object sum = service.sum(collection(Person.class), "age");
 

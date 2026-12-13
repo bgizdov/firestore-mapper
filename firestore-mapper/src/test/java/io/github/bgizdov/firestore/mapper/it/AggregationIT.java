@@ -83,6 +83,7 @@ class AggregationIT extends EmulatorTestSupport {
     }
 
     @Test
+    @SuppressWarnings("deprecation")
     void oldStringSumUnchanged() {
         people(20, 30, 40);
         assertThat(service.sum(collection(Person.class), "age")).isEqualTo(90L);

@@ -121,8 +121,12 @@ public interface PersistenceService {
     <T> long count(Query<T> query);
 
     /**
-     * Sums a field by its stored name. See {@link #sum(Query, Attribute)} for the typed variant.
+     * Sums a field by its stored name.
+     *
+     * @deprecated the field name is used as it is, so it ignores the naming strategy and returns an untyped
+     *             {@code Object}; use {@link #sum(Query, Attribute)}
      */
+    @Deprecated
     <T> Object sum(Query<T> query, String field);
 
     /** Sum of a numeric attribute: a Long for integers, a Double otherwise, 0L when nothing matches. */

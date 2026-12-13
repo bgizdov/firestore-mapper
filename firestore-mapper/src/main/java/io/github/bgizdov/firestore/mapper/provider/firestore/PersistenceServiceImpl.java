@@ -496,6 +496,7 @@ class PersistenceServiceImpl implements PersistenceService {
     }
 
     @Override
+    @Deprecated
     public <T> Object sum(Query<T> query, String fieldName) {
         try {
             AggregateQuery aggregateQuery = QueryAdapter.toFirebaseQuery(firestore, query, config).aggregate(AggregateField.sum(fieldName));
