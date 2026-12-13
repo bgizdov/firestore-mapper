@@ -70,7 +70,7 @@ Before 2.2.0 an `Instant` field was written as a map `{epochSecond, nano}`. Data
 
 A `record` can be a nested value of an entity: a field, a `List<R>` element or a `Map<String, R>` value. It is written from its accessors and read through its canonical constructor. The naming strategy applies to the component names, like for a bean.
 
-- Records are values only. A record cannot be an `@Entity` before 3.0, and a `@Metadata` class for one is rejected.
+- Records are values only. A record cannot be an `@Entity` before 3.0.
 - A component missing from the stored map reads as `null`, or as `0` or `false` for a primitive component.
 - `@Convert` on a component applies. `@Transient`, `@Exclude` and `@Temporal` on a component are ignored.
 - `@TypeResolver` is not applied inside records, and a component cannot have an interface or type-variable type.

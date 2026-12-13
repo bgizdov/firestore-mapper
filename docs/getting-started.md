@@ -96,7 +96,7 @@ public class Book {
 }
 ```
 
-When you compile, the processor writes `Book_` in the same package. It holds one attribute per field, such as `public static volatile Attribute<Book, Integer> publishedYear`, and a `MapAttribute` for `notes`. You pass these attributes to queries and updates. The processor also reports entity mistakes, such as a missing `@Id`, as compile errors. [Entities](entities.md#metadata-classes) explains the metadata classes and the checks.
+When you compile, the processor writes `Book_` in the same package. It holds one attribute per field, such as `public static final Attribute<Book, Integer> publishedYear`, and a `MapAttribute` for `notes`. You pass these attributes to queries and updates. The processor also reports entity mistakes, such as a missing `@Id`, as compile errors. [Entities](entities.md#metadata-classes) explains the metadata classes and the checks.
 
 ## Create the service
 
@@ -110,14 +110,7 @@ final PersistenceService service = PersistenceServiceFactory.create(firestore);
 
 `FirestoreOptions.getDefaultInstance()` uses Application Default Credentials and takes the project from the environment. To use another project or other credentials, build the options yourself.
 
-Generated metadata classes fill their attributes themselves when they are first used, so the factory needs no packages. If you also have metadata classes written by hand, give the factory the packages that hold them:
-
-<!-- snippet: GettingStartedExamples.java#create-service-packages -->
-```java
-final PersistenceService service = PersistenceServiceFactory.create(firestore, "io.github.bgizdov.firestore.mapper.examples.entity");
-```
-
-The factory scans those packages for classes annotated with `@Metadata` and fills their `Attribute` fields. Do this once, when the application starts, before you use any hand-written metadata class. The `@EnableMetadata` annotation is not read by the library, so you do not need it.
+Metadata classes fill their attributes themselves when they are first used, generated ones and hand-written ones alike. The factory takes no packages and there is nothing to register. To change the naming strategy or add a collection prefix, pass a `PersistenceConfig` (see [naming and prefix](naming-and-prefix.md)).
 
 ## Save and load a document
 

@@ -36,7 +36,7 @@ How the recipe treats the dependency version:
 ## What is not changed for you
 
 - The `jitpack.io` repository entry stays. Remove it by hand if nothing else needs it.
-- The package string you pass to `PersistenceServiceFactory.create` names your own entity package. It stays as it is.
+- A package string you pass to `PersistenceServiceFactory.create` stays as it is. The 3.x factory takes no packages, so remove it by hand when you move to 3.x, and give hand-written metadata classes initializers (see [entities](entities.md#written-by-hand)).
 - Import order. The import of the renamed `TypeResolver` annotation is added after your other imports. Reorder imports with your formatter if you care.
 
 ## Gradle

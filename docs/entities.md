@@ -118,7 +118,7 @@ With `firestore-mapper-processor` on the compiler's processor path (see [getting
 - Every non-static field declared on the entity gets an attribute, in declaration order. That includes `@Id`, `@Parent`, `@CreateTime`, `@UpdateTime`, `@Version`, `@Convert` and transient fields. The library still rejects at run time what it rejects today, such as a `@Version` attribute in a query.
 - A `Map<String, V>` field gets a `MapAttribute<Entity, String, V>`. Any other field gets an `Attribute<Entity, FieldType>`, with primitives boxed (`int` becomes `Integer`).
 - Inherited fields get no attribute, because an attribute belongs to the class that declares the field. `Car` above inherits `id` and `plate` from `Vehicle`, so `Car_` has only `doors`.
-- The class fills its attributes itself when it is first used, so `PersistenceServiceFactory.create(firestore)` needs no packages. It also carries `@Metadata`, so a factory call that scans its package still works.
+- Each attribute is `public static final`. The class fills them itself when it is first used, so `PersistenceServiceFactory.create(firestore)` needs no packages and nothing is registered.
 - A `private` entity class, or one nested in a `private` class, gets no metadata class, because the generated class could not refer to it. The processor warns instead. Make the class package-private or `public` to get one.
 - A field whose type the metadata class cannot name, such as a `private` nested enum, gets an `Attribute<Entity, Object>`. Inside a type argument such a type, and a type variable of a generic entity, becomes `?` (`List<Status>` gets `List<?>`).
 
@@ -130,53 +130,55 @@ The processor also reports entity mistakes that the library would otherwise find
 - No `@Id` field on the class or its superclasses.
 - More than one `@Id`, `@Parent`, `@CreateTime` or `@UpdateTime` field.
 - `@Parent` or `@IdReference` with neither a class nor a `collection`, or with a class that has no `@Entity`.
+- In a hand-written metadata class, a field of type `Attribute` that is not a field of the entity, and a field named like an entity field that is not an `Attribute`. Either would fail when the class is first used.
 
 These are warnings, because the code can still work:
 
 - A field type the mapper does not store: `char` or `Character`, an array, a collection other than a `List`, or a map whose keys are not `String`. Transient and `@Convert` fields are not checked. A field without a getter is never written, so such an entity can work today.
-- In a hand-written metadata class, the problems the factory rejects when it scans: a field that is not a field of the entity, a field that is not an `Attribute`, or a record as the target.
+- In a hand-written metadata class, a static `Attribute` field that is not `final`. That is the shape 2.x classes had, and nothing fills it any more.
 
 ### Written by hand
 
-You can still write a metadata class yourself, with or without the processor. Name it after the entity with a trailing underscore, such as `Audit_`. The library finds it by its `@Metadata(Audit.class)` annotation when the factory scans its package (see [getting started](getting-started.md#create-the-service)).
+You can write a metadata class yourself, with or without the processor. Name it after the entity with a trailing underscore, such as `Audit_`, and annotate it with `@Metadata(Audit.class)`. Each field is `public static final` and is initialized with `Attributes.attribute`, the same call the generated classes make. Nothing scans for the class and nothing needs to be called at start-up: the attributes exist as soon as the class is used.
 
 If a class with the generated name already exists, in your sources or on the class path, the processor keeps it, generates nothing, and warns, naming both classes. You can move one entity at a time: delete the hand-written class and the next build generates one.
 
 <!-- snippet: Audit_.java#audit-metadata -->
 ```java
 @Metadata(Audit.class)
-public class Audit_ {
+public final class Audit_ {
 
-    public static volatile Attribute<Audit, String> id;
-    public static volatile Attribute<Audit, LocalDateTime> createdAt;
-    public static volatile Attribute<Audit, LocalDateTime> updatedAt;
-    public static volatile Attribute<Audit, Date> day;
-    public static volatile Attribute<Audit, LocalDate> reviewDate;
+    public static final Attribute<Audit, String> id = Attributes.attribute(Audit.class, "id");
+    public static final Attribute<Audit, LocalDateTime> createdAt = Attributes.attribute(Audit.class, "createdAt");
+    public static final Attribute<Audit, LocalDateTime> updatedAt = Attributes.attribute(Audit.class, "updatedAt");
+    public static final Attribute<Audit, Date> day = Attributes.attribute(Audit.class, "day");
+    public static final Attribute<Audit, LocalDate> reviewDate = Attributes.attribute(Audit.class, "reviewDate");
 }
 ```
 
 Rules:
 
-- Each field is `public static volatile`.
-- Its name is the name of a field of the entity.
-- Its type is `Attribute<Entity, FieldType>`.
+- Each field is `public static final`, filled by `Attributes.attribute(Entity.class, "field")`, or by `Attributes.mapAttribute` for a `Map` field. The generic type parameters are yours to write, as in the generated classes.
+- The string is the name of a field of the entity, declared on the entity class itself, not inherited and not static. `Attributes.attribute` throws a `MetadataException` for any other name. It runs in the static initializer of your class, so the failure shows up when the class is first used (as an `ExceptionInInitializerError`, then a `NoClassDefFoundError` on later uses). The processor reports the same mistakes at compile time when it can.
 - A field of the entity that you do not use in queries or updates may be left out. `Audit_` has no field for `note` or `cache`.
-- A field that is not an `Attribute` is rejected. The library throws an exception when the service is created. Do not put helper constants in a metadata class. A coverage tool that adds fields to classes, such as JaCoCo, is rejected the same way (its added field is not mapped); exclude metadata classes from instrumentation (see [known behaviours](known-behaviours.md)).
-- The fields must be declared on the entity class itself, not inherited.
+- Constants that are not attributes, such as `public static final String COLLECTION = "audit";`, may sit in the class. The processor leaves them alone, unless a constant has the name of an entity field.
+- A coverage tool such as JaCoCo may add its own fields to the class. They do no harm.
+- A class that declares its fields `public static volatile Attribute<...> x;` without an initializer is the shape 2.x filled with a scan. 3.0 does not fill it: the attribute is `null`, and the first use throws a `NullPointerException` that says the metadata class is not filled. Give each field an initializer and make it `final`. The processor warns about every such field.
 
 For a `Map` field, use `MapAttribute<Entity, KeyType, ValueType>`:
 
 <!-- snippet: Employee_.java#employee-metadata -->
 ```java
 @Metadata(Employee.class)
-public class Employee_ {
+public final class Employee_ {
 
-    public static volatile Attribute<Employee, String> employeeId;
-    public static volatile Attribute<Employee, String> personId;
-    public static volatile Attribute<Employee, Date> joiningDate;
-    public static volatile Attribute<Employee, Integer> salary;
-    public static volatile MapAttribute<Employee, String, String> phoneNumbers;
-    public static volatile Attribute<Employee, Date> modifiedDate;
+    public static final Attribute<Employee, String> employeeId = Attributes.attribute(Employee.class, "employeeId");
+    public static final Attribute<Employee, String> personId = Attributes.attribute(Employee.class, "personId");
+    public static final Attribute<Employee, Date> joiningDate = Attributes.attribute(Employee.class, "joiningDate");
+    public static final Attribute<Employee, Integer> salary = Attributes.attribute(Employee.class, "salary");
+    public static final MapAttribute<Employee, String, String> phoneNumbers =
+            Attributes.mapAttribute(Employee.class, "phoneNumbers");
+    public static final Attribute<Employee, Date> modifiedDate = Attributes.attribute(Employee.class, "modifiedDate");
 }
 ```
 
@@ -204,5 +206,3 @@ public class Employee {
 ```
 
 `@Parent` puts `Employee` in a sub-collection of `Person`. See [sub-collections](sub-collections.md).
-
-The factory scans only the packages you give it, so keep hand-written metadata classes under those packages. See [getting started](getting-started.md#create-the-service).

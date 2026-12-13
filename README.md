@@ -73,7 +73,7 @@ final List<Book> classics = service.find(QueryBuilder.collection(Book.class).whe
 System.out.println(classics);
 ```
 
-Generated metadata classes fill themselves, so the factory needs no packages. Hand-written metadata classes still work: pass the packages that hold them to `PersistenceServiceFactory.create` (see [entities](docs/entities.md#metadata-classes)). More examples, including sub-collections, transactions and batches, are in `firestore-mapper-examples`.
+Metadata classes fill themselves, so the factory needs no packages. Hand-written ones fill their fields with `Attributes` (see [entities](docs/entities.md#metadata-classes)). More examples, including sub-collections, transactions and batches, are in `firestore-mapper-examples`.
 
 ## Documentation
 
