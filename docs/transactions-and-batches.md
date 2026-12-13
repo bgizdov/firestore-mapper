@@ -143,7 +143,7 @@ These rules hold for `WriteBatch` methods, in a batch and in a transaction.
 
 These are the rules of the service too (see [writing](writing.md)). `set` never invents a create time: when the entity has none, the key is left out of the write and the merge keeps the stored value. `create` gives both times one value.
 
-A generated id is stored in the `@Id` field, as in the service. `create` returns the entity with the id already set, because you need it inside the function.
+A generated id is stored in the `@Id` field, as in the service. `create` returns the entity with the id already set, because you need it inside the function. For a record, it returns a new record with the id and both times. The version of a document only exists after the commit, so a versioned record created in a batch or a transaction has no version: read it before a versioned write.
 
 A field is only a create or update time if it has `@CreateTime` or `@UpdateTime`; see [entities](entities.md).
 
@@ -177,7 +177,7 @@ The attribute-based writes (`set(SetAttribute)`, `update(UpdateAttribute)` and `
 
 Versioned entities (see [writing](writing.md#version-optimistic-locking)) follow the same rules in `writeInBatch` and `runTransaction`: `set` is an update of the full map with a precondition on the version, `delete` has the same precondition, `setOverwrite` is not available, and a `null` version throws an `IllegalStateException` straight from your function (not wrapped).
 
-- **Batches** refresh the version of each written entity after the commit.
+- **Batches** refresh the version of each written class after the commit. A record is not changed, so read it again.
 - **Transactions** do not refresh it: the SDK gives no per-write result. Read the entity again.
 - A transaction is not retried when a versioned write conflicts. The `OptimisticLockException` reaches the caller.
 - If a commit mixes versioned writes with a plain write whose own precondition fails (for example an `update` of a missing document), the failure is reported as an `OptimisticLockException` that names the versioned paths.

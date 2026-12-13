@@ -4,7 +4,7 @@
 
 | Method | Writes | Returns | Create time | Update time |
 | --- | --- | --- | --- | --- |
-| `create(entity)` | a new document | the entity | set | set |
+| `create(entity)` | a new document | the entity (a new one for a record) | set | set |
 | `set(entities...)` | all fields, merged | `List<WriteResult>` | written only if the entity has one | set |
 | `setOverwrite(entities...)` | all fields, replacing the document | `List<WriteResult>` | set if the entity has none | set |
 | `set(entity, attribute)` | one field | `WriteResult` | not written | not written |
@@ -36,6 +36,8 @@ If the id is not set, Firestore generates one. It is stored in the `personId` fi
 
 Both times get the same value. If a document with that id exists, `create` throws a `PersistenceException` and the stored document is not changed.
 
+A record entity cannot be changed, so for a record `create` returns a new record with the id and both times, and the record you passed stays as it was. Keep the returned one. See [records as entities](entities.md#records-as-entities).
+
 ## `set(T...)`
 
 `set` writes every field of each entity into its document, merged with what is stored. It creates the document if it does not exist. All entities go in one batch, and you get one `WriteResult` per entity.
@@ -50,7 +52,7 @@ final List<WriteResult> results = service.set(person); // age is written as null
 
 `set` saves the whole state of the entity, so a field that is `null` in the entity is written as `null`. Here the stored `age` becomes `null`, even if it was 30 before. To change some fields and leave the rest alone, use `set(entity, attribute)` or `set(SetAttribute)`.
 
-`set` sets the update time. It never invents a create time: when the entity's `@CreateTime` field is `null`, the key is left out of the write, so the merge keeps the stored value. A document that `set` creates therefore has no create time. Use `create` for that, or give the entity a create time yourself. An entity you loaded carries its create time, and `set` writes it back unchanged. The same holds for `set` in batches and transactions, and for versioned entities.
+`set` sets the update time, on the entity and in the document. A record is not changed: the update time goes only into the document. It never invents a create time: when the entity's `@CreateTime` field is `null`, the key is left out of the write, so the merge keeps the stored value. A document that `set` creates therefore has no create time. Use `create` for that, or give the entity a create time yourself. An entity you loaded carries its create time, and `set` writes it back unchanged. The same holds for `set` in batches and transactions, and for versioned entities.
 
 ## `setOverwrite`
 
@@ -220,8 +222,8 @@ A field with `@Version` (type `Instant` or `Timestamp`) holds the update time of
 
 For an entity with a version:
 
-- `create` works as usual and sets the version from the write result.
-- `set(entity...)` and `set(entity, attribute)` become an update of the full map that fails if the document changed since it was read. Null fields are written as explicit nulls, except a null create time, which is left out as in a plain `set`. An update replaces each top-level field, so a nested map is replaced, not merged as in a plain `set`. The version is refreshed after the write.
+- `create` works as usual and sets the version from the write result. For a record, the returned record carries it.
+- `set(entity...)` and `set(entity, attribute)` become an update of the full map that fails if the document changed since it was read. Null fields are written as explicit nulls, except a null create time, which is left out as in a plain `set`. An update replaces each top-level field, so a nested map is replaced, not merged as in a plain `set`. The version of a class is refreshed after the write. A record cannot be refreshed: it keeps the version it was read with, so read it again before its next write, or that write throws an `OptimisticLockException`.
 - `set(entity, attribute)` on an attribute that is not stored (for example the version itself) throws an `IllegalArgumentException`.
 - `delete` fails if the document changed or is gone. It does not refresh the version.
 - `setOverwrite` throws an `UnsupportedOperationException`.

@@ -18,7 +18,7 @@ An entity field, or a field of a nested object, can have one of these types.
 | `List<T>` | `T` is any supported type |
 | `Map<String, T>` | the keys must be strings |
 | a class with getters and setters or public fields | stored as a nested map; reading it needs a no-argument constructor |
-| a `record` | a nested value, see [Records](#records) |
+| a `record` | a nested value, see [Records](#records); a record can also be an entity |
 
 Not supported: `short`, `char`, arrays, `Set` and other collections that are not a `List`, and maps with keys that are not strings. Using one of these throws an exception, on save and on read.
 
@@ -70,7 +70,8 @@ Before 2.2.0 an `Instant` field was written as a map `{epochSecond, nano}`. Data
 
 A `record` can be a nested value of an entity: a field, a `List<R>` element or a `Map<String, R>` value. It is written from its accessors and read through its canonical constructor. The naming strategy applies to the component names, like for a bean.
 
-- Records are values only. A record cannot be an `@Entity` before 3.0.
+A record can also be an `@Entity` itself. Then every entity annotation works on its components, `@Transient` and `@Temporal` included; see [entities](entities.md#records-as-entities). The rules below are for a nested record value:
+
 - A component missing from the stored map reads as `null`, or as `0` or `false` for a primitive component.
 - `@Convert` on a component applies. `@Transient`, `@Exclude` and `@Temporal` on a component are ignored.
 - `@TypeResolver` is not applied inside records, and a component cannot have an interface or type-variable type.
