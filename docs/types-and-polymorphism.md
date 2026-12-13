@@ -64,13 +64,13 @@ Here `dueDate` is stored as 2026-12-31 00:00 UTC and `paidAt` as 2026-12-01 09:3
 
 Since 2.2.0 an `Instant` is written as a Firestore `Timestamp` and read back as an `Instant`. It works as a field, a list element and a map value. Firestore keeps microseconds, so anything finer is dropped on write.
 
-Before 2.2.0 an `Instant` field was written as a map `{epochSecond, nano}`. Data stored in that shape is not read as an `Instant` by 2.2.0. See [upgrading from 2.1.1](known-behaviours.md#upgrading-from-211-to-22).
+Before 2.2.0 an `Instant` field was written as a map `{epochSecond, nano}`. Data stored in that shape is not read as an `Instant` since 2.2.0. See [upgrading from 2.1.1](known-behaviours.md#upgrading-from-211-to-22).
 
 ## Records
 
 A `record` can be a nested value of an entity: a field, a `List<R>` element or a `Map<String, R>` value. It is written from its accessors and read through its canonical constructor. The naming strategy applies to the component names, like for a bean.
 
-A record can also be an `@Entity` itself. Then every entity annotation works on its components, `@Transient` and `@Temporal` included; see [entities](entities.md#records-as-entities). The rules below are for a nested record value:
+A record can also be an `@Entity` itself. Then every entity annotation works on its components, `@Transient` and `@Temporal` included; see [entities](entities.md#records-as-entities). The rules below are for a nested record value. An entity record is read through the same mapper, so a missing component reading as `null` or `0`, the error that names the component, and the rejection of type-variable components also hold for it; `@Convert` applies, `@Transient` and `@Temporal` are honoured on an entity record, and `@TypeResolver` is not applied:
 
 - A component missing from the stored map reads as `null`, or as `0` or `false` for a primitive component.
 - `@Convert` on a component applies. `@Transient`, `@Exclude` and `@Temporal` on a component are ignored.

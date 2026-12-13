@@ -15,13 +15,13 @@
 | `remove(RemoveAttribute)` | deletes the listed fields | `WriteResult` | not written | not written |
 | `delete(entities...)` | deletes documents | `List<WriteResult>` | - | - |
 
-Errors reported by Firestore are wrapped in a `PersistenceException`. An entity with a missing id or parent id fails earlier, with a different exception. A missing parent id fails with a `NullPointerException` before anything is sent, whose message names the field ("parent id cannot be null: parentId"). `set(SetAttribute)`, `update(UpdateAttribute)` and `remove` wrap it in a `PersistenceException`, and so does `writeInBatch`. A missing id on `set` or `delete` leaves the Firestore SDK to report the error.
+Errors reported by Firestore are wrapped in a `PersistenceException`. An entity with a missing id or parent id fails earlier, with a different exception. A missing parent id fails with a `NullPointerException` before anything is sent, whose message names the field ("parent id cannot be null: parentId"). `set(SetAttribute)`, `update(UpdateAttribute)`, `updateFields(keys, ...)` and `remove` wrap it in a `PersistenceException`, and so does `writeInBatch`. A missing id on `set` or `delete` leaves the Firestore SDK to report the error.
 
 **Naming strategies.** The attribute-based methods (`set(entity, attribute)`, `set(SetAttribute)`, `update(UpdateAttribute)` and `remove`) write under the stored name the naming strategy gives the field, in batches and transactions too. The same holds for the update time they write. A `ValuePath` and `updateFields(path, field, value)` are used as given, so pass the stored names there. `updateFields(keys, ...)` takes Java property names and translates them. See [naming and prefix](naming-and-prefix.md#places-that-do-not-use-the-strategy).
 
 ## `create`
 
-`create` writes a new document and returns the same entity.
+`create` writes a new document and returns the entity: the same instance for a class, a new one for a record.
 
 <!-- snippet: WritingExamples.java#create -->
 ```java
@@ -161,7 +161,7 @@ fields.put("joiningDate", new Date());
 final WriteResult result = service.updateFields(keys, fields);
 ```
 
-The field names are Java property names of the entity class. Each one is translated with the property naming strategy, so with a snake-case strategy `joiningDate` is written as `joining_date`, and the value is converted the way `set(entity)` converts it. Missing keys fail the same way `update(UpdateAttribute)` does: an absent parent id, or an absent `@Id`, is a `PersistenceException`. A document that does not exist is a `PersistenceException` too, as with every `updateFields`. Neither the create time nor the update time is changed. In a transaction or a batch the same overload is `update(keys, field, value)`; see [transactions and batches](transactions-and-batches.md).
+The field names are Java property names of the entity class. Each one is translated with the property naming strategy, so with a snake-case strategy `joiningDate` is written as `joining_date`, and the value is converted the way `set(entity)` converts it. Each name must be a stored property of the class. The `@Version` property, a `@Transient` property, a name that is not a property (a typo) and a dotted path such as `phoneNumbers.home` are rejected with an `IllegalArgumentException` that names the field, before anything is sent. To change one key of a map, put the whole map in the field. Missing keys fail the same way `update(UpdateAttribute)` does: an absent parent id, or an absent `@Id`, is a `PersistenceException`. A document that does not exist is a `PersistenceException` too, as with every `updateFields`. Neither the create time nor the update time is changed. In a transaction or a batch the same overload is `update(keys, field, value)`; see [transactions and batches](transactions-and-batches.md).
 
 ### By path
 

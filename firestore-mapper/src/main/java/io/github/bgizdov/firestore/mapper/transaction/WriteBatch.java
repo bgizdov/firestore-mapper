@@ -12,7 +12,7 @@ public interface WriteBatch {
     /**
      * Queues the creation of the document. The id is known at once, so the entity is returned with its id and both
      * times: the same instance for a class, a new instance for a record. A versioned class gets its version after the
-     * commit; a versioned record gets none and must be read before a versioned write.
+     * commit of a batch; a transaction does not refresh versions; a versioned record gets none and must be read before a versioned write.
      */
     <T> T create(T entity);
 

@@ -62,7 +62,7 @@ A segment that is not named by a class is used as given, never prefixed. That co
 
 ## Settings belong to the service
 
-Each service keeps its own strategy and prefix. Creating another service does not change them, so two services in one JVM can use different settings and read and write at the same time.
+Each service keeps its own strategy and prefix. Creating another service does not change them, so two services in one JVM can use different settings and read and write at the same time. A custom `PropertyNamingStrategy` should be one shared instance: the library caches the read mapping of a class per strategy instance, by identity, and never evicts it, so building a new strategy object for each `PersistenceConfig` grows that cache without bound.
 
 A query holds no settings. The service that runs it applies its prefix to the collections named by entity classes and its strategy to the attributes, so one query object runs against both services:
 

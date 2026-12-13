@@ -51,7 +51,7 @@ service.create(car); // stored in "car", because Car has its own @Entity
 
 ## `@Id`
 
-Mark one field with `@Id`. Its value is the document id. When you call `create` with no id (`null`), the library generates one and sets it on the returned entity. When you set the id yourself, it is used as is:
+Mark one field with `@Id`. Its value is the document id. When you call `create` with no id (`null`), the library generates one, sets it on the returned entity and stores it in the document's `@Id` field too. When you set the id yourself, it is used as is:
 
 <!-- snippet: EntityExamples.java#own-id -->
 ```java
@@ -109,7 +109,7 @@ A field marked `@Transient` is not stored. A field with the Java `transient` mod
 
 ## Records as entities
 
-A record can be an entity. Put the annotations on its components; each one works as it does on a class field (`@Id`, `@Parent`, `@IdReference`, `@CreateTime`, `@UpdateTime`, `@Version`, `@Temporal`, `@Transient` and `@Convert`). Every component except a `@Transient` one is stored. It is written from its accessor and read through the canonical constructor, and the naming strategy applies to the component names.
+A record can be an entity. Put the annotations on its components; each one works as it does on a class field (`@Id`, `@Parent`, `@IdReference`, `@CreateTime`, `@UpdateTime`, `@Version`, `@Temporal`, `@Transient` and `@Convert`). Every component except a `@Transient` one is stored. It is written from its accessor and read through the canonical constructor, and the naming strategy applies to the component names. The canonical constructor must accept `null` for the id, time and version components, and for any stored component that may be missing from the document, because a missing component is read as `null` (or `0` or `false` for a primitive).
 
 <!-- snippet: Review.java#review -->
 ```java
@@ -136,7 +136,7 @@ final Review created = service.create(draft); // a new record: draft still has n
 final String generatedId = created.reviewId();
 ```
 
-`set`, `setOverwrite` and `set(entity, attribute)` return a `WriteResult` as for a class. The times they stamp go only into the written document:
+`set`, `setOverwrite` and `set(entity, attribute)` return a `WriteResult` as for a class. `set` and `setOverwrite` stamp the times only into the written document. `set(entity, attribute)` writes just that one field, so the update time is not written unless the attribute is the update time itself:
 
 <!-- snippet: EntityExamples.java#set-record -->
 ```java
@@ -182,7 +182,7 @@ The processor also reports entity mistakes that the library would otherwise find
 - No `@Id` field on the class or its superclasses, or no `@Id` component on the record.
 - More than one `@Id`, `@Parent`, `@CreateTime` or `@UpdateTime` field.
 - `@Parent` or `@IdReference` with neither a class nor a `collection`, or with a class that has no `@Entity`.
-- In a hand-written metadata class, a field of type `Attribute` that is not a field of the entity, and a field named like an entity field that is not an `Attribute`. Either would fail when the class is first used.
+- In a hand-written metadata class, a field of type `Attribute` that is not a field of the entity, and a field named like an entity field that is not an `Attribute`. The first can fail when the class is first used; a constant that is not an `Attribute` causes no failure but is reported as a mistake.
 - On a record, a component type the mapper does not store: `char` or `Character`, an array, a collection other than a `List`, or a map whose keys are not `String`. Such a component is stored, so the record would fail on its first write. `@Transient` and `@Convert` components are not checked.
 
 These are warnings, because the code can still work:

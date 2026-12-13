@@ -143,7 +143,7 @@ These rules hold for `WriteBatch` methods, in a batch and in a transaction.
 
 These are the rules of the service too (see [writing](writing.md)). `set` never invents a create time: when the entity has none, the key is left out of the write and the merge keeps the stored value. `create` gives both times one value.
 
-A generated id is stored in the `@Id` field, as in the service. `create` returns the entity with the id already set, because you need it inside the function. For a record, it returns a new record with the id and both times. The version of a document only exists after the commit, so a versioned record created in a batch or a transaction has no version: read it before a versioned write.
+A generated id is stored in the `@Id` field, as in the service. `create` returns the entity with the id already set, because you need it inside the function; if the commit then fails, a class keeps an id that was never stored. For a record, it returns a new record with the id and both times. The version of a document only exists after the commit, so a versioned record created in a batch or a transaction has no version: read it before a versioned write.
 
 A field is only a create or update time if it has `@CreateTime` or `@UpdateTime`; see [entities](entities.md).
 
@@ -167,7 +167,7 @@ service.writeInBatch(batch -> {
 });
 ```
 
-Versioned entities do not support `setOverwrite`: it throws an `UnsupportedOperationException` from your function.
+Versioned entities do not support `setOverwrite`: it throws an `UnsupportedOperationException` from your function (not wrapped).
 
 ## Naming strategies
 

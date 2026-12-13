@@ -39,7 +39,8 @@ public interface PersistenceService {
 
     /**
      * Writes one stored field of the entity. The update time is stamped like {@link #set(Object[])} does: in place for
-     * a class, only in the written map for a record.
+     * a class and in the written map for a record, but only the one attribute is written, so the update time reaches the
+     * document only when the attribute is the update time itself.
      */
     <T> WriteResult set(T entity, Attribute<T, ?> attribute);
 
@@ -63,10 +64,12 @@ public interface PersistenceService {
     WriteResult updateFields(String path, Map<String, Object> fields);
 
     /**
-     * Updates one field of the document named by its keys, like {@code update(UpdateAttribute)}: the
+     * Updates one field of the document named by its keys, building the path like {@code update(UpdateAttribute)}: the
      * collection prefix and the parent layout apply, so a prefixed child is found under its prefixed
      * parent. The field is a Java property name of {@code T}; it is translated with this service's naming strategy.
      * Neither timestamp is written.
+     * Each name must be a stored property of {@code T}: the {@code @Version} property, a {@code @Transient}
+     * one, a name that is not a property and a dotted path are rejected with an {@code IllegalArgumentException}.
      *
      * @param keys the {@code @Id} and every {@code @Parent} / {@code @IdReference} value of the entity
      * @return WriteResult from the update operation
