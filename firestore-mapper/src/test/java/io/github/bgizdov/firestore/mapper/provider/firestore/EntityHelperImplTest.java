@@ -27,6 +27,7 @@ import java.lang.reflect.Field;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Date;
+import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -382,5 +383,49 @@ class EntityHelperImplTest {
         private String id;
         @CreateTime
         private LocalDateTime created;
+    }
+
+    @Entity("rec")
+    record RecordEntity(@Id String id, @Parent(EntityParent.class) String parentId,
+                        @IdReference(EntitySuperParent.class) String superParentId, String name,
+                        @CreateTime LocalDateTime created, @UpdateTime Date updated, @Version Instant version) {
+    }
+
+    private static RecordEntity recordEntity() {
+        return new RecordEntity("r1", "p1", "s1", "n", LocalDateTime.of(2020, 3, 15, 13, 45, 59), new Date(5L),
+                Instant.ofEpochSecond(3));
+    }
+
+    @Test
+    void aRecordIsReadLikeAClass() {
+        final RecordEntity entity = recordEntity();
+
+        assertThat(HELPER.getId(entity)).isEqualTo("r1");
+        assertThat(HELPER.getDocumentPath(entity)).isEqualTo("super/s1/parent/p1/rec/r1");
+        assertThat(HELPER.getCreateTime(entity))
+            .contains(Date.from(LocalDateTime.of(2020, 3, 15, 13, 45, 59).toInstant(ZoneOffset.UTC)));
+        assertThat(HELPER.getVersion(entity)).contains(Timestamp.ofTimeSecondsAndNanos(3, 0));
+        assertThat(HELPER.isVersioned(RecordEntity.class)).isTrue();
+        assertThat(HELPER.getAllRequiredIdFields(RecordEntity.class)).containsExactlyInAnyOrder("id", "superParentId");
+        Assertions.assertDoesNotThrow(() -> HELPER.validateIdsNotNull(entity));
+    }
+
+    @Test
+    void theMutatorsRejectARecord() {
+        final RecordEntity entity = recordEntity();
+        final List<Runnable> mutators = List.of(
+                () -> HELPER.setId(entity, "r2"),
+                () -> HELPER.setCreateTime(entity),
+                () -> HELPER.setCreateTime(entity, new Date()),
+                () -> HELPER.setUpdateTime(entity),
+                () -> HELPER.setUpdateTime(entity, new Date()),
+                () -> HELPER.setVersion(entity, Timestamp.now()));
+
+        for (final Runnable mutator : mutators) {
+            assertThatThrownBy(mutator::run)
+                    .isExactlyInstanceOf(UnsupportedOperationException.class)
+                    .hasMessage("record entities are immutable");
+        }
+        assertThat(entity).isEqualTo(recordEntity());
     }
 }

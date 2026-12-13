@@ -1,8 +1,8 @@
 package io.github.bgizdov.firestore.mapper.util;
 
+import com.google.cloud.firestore.annotation.PropertyName;
 import io.github.bgizdov.firestore.mapper.convert.Convert;
 import io.github.bgizdov.firestore.mapper.entity.Entity;
-import io.github.bgizdov.firestore.mapper.entity.EntityDeclarationException;
 import io.github.bgizdov.firestore.mapper.it.entity.Dimensions;
 import io.github.bgizdov.firestore.mapper.it.entity.Money;
 import io.github.bgizdov.firestore.mapper.it.entity.MoneyConverter;
@@ -77,6 +77,10 @@ class RecordMappingTest {
 
     @Entity("bad")
     public record EntityRecord(String name) {
+    }
+
+    @Entity("renamed")
+    public record RenamedEntity(String id, @PropertyName("label") String title, String version) {
     }
 
     @SuppressWarnings("unchecked")
@@ -233,11 +237,24 @@ class RecordMappingTest {
     }
 
     @Test
-    void entityRecordIsRejected() {
-        EntityDeclarationException e = assertThrows(EntityDeclarationException.class,
-                () -> ClassMapper.getBeanMapper(EntityRecord.class));
+    void entityRecordIsAccepted() {
+        final BeanMapper<EntityRecord> mapper = ClassMapper.getBeanMapper(EntityRecord.class);
 
-        assertTrue(e.getMessage().contains("records cannot be entities before 3.0"), e.getMessage());
-        assertTrue(e.getMessage().contains(EntityRecord.class.getName()), e.getMessage());
+        assertTrue(mapper.isRecord());
+        assertTrue(mapper.hasProperty("name"));
+    }
+
+    @Test
+    void anEntityRecordIsReadByComponentNamesWithTheGivenValuesWinning() {
+        final Map<String, Object> stored = Map.of("id", "stored id", "title", "t", "label", "l", "version", "old");
+        final Map<String, Object> values = new HashMap<>();
+        values.put("id", "path id");
+        values.put("version", null);
+
+        RenamedEntity back = RecordMapper.deserializeEntity(stored, RenamedEntity.class,
+                new NamingStrategyClassMapper.DeserializeContext(
+                        NamingStrategyClassMapper.ErrorPath.EMPTY, null, PropertyNamingStrategies.NONE), values);
+
+        assertEquals(new RenamedEntity("path id", "t", null), back);
     }
 }

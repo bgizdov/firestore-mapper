@@ -37,7 +37,7 @@ public class WriteBatchImpl implements WriteBatch {
     private final PropertyNamingStrategy namingStrategy;
     /** Index of the next write in the commit's results. */
     private int writeCount;
-    /** Versioned entities created or set, by write index: their version is refreshed after commit. */
+    /** Versioned classes created or set, by write index: their version is refreshed after commit. */
     private final Map<Integer, Object> versionedByWrite = new HashMap<>();
     /** Document paths of the writes made under an update-time precondition. */
     private final List<String> versionedPaths = new ArrayList<>();
@@ -57,21 +57,22 @@ public class WriteBatchImpl implements WriteBatch {
     public <T> T create(final T entity) {
         final CollectionReference collectionReference = getCollectionReference(entity);
         final String id = entityHelper.getId(entity);
-        final Date date = new Date();
-        entityHelper.setCreateTime(entity, date);
-        entityHelper.setUpdateTime(entity, date);
-        final DocumentReference document = id == null ? collectionReference.document() : collectionReference.document(id);
         final BeanMapper<T> beanMapper = ClassMapper.getBeanMapper(getBeanClass(entity));
+        final Map<String, Object> times = EntityWrites.createTimes(beanMapper, new Date());
+        EntityWrites.stampInPlace(beanMapper, entity, times);
+        final DocumentReference document = id == null ? collectionReference.document() : collectionReference.document(id);
 
-        updateBuilder.create(document, EntityWrites.forCreate(beanMapper, entity, namingStrategy, id == null ? document.getId() : null));
-        // the id is needed inside the batch function (it names the document), so it is set when the write is queued
-        entityHelper.setId(entity, document.getId());
-        if (isVersioned(entity)) {
-            versionedByWrite.put(writeCount, entity);
+        updateBuilder.create(document, EntityWrites.forCreate(beanMapper, entity, namingStrategy,
+                id == null ? document.getId() : null, times));
+        // the id is needed inside the batch function (it names the document), so it is given when the write is queued;
+        // the version only exists after the commit, so a record, which cannot be changed then, gets none
+        final T created = EntityWrites.created(beanMapper, entity, times, document.getId(), null);
+        if (isVersioned(entity) && !beanMapper.isRecord()) {
+            versionedByWrite.put(writeCount, created);
         }
         writeCount++;
 
-        return entity;
+        return created;
     }
 
     @Override
@@ -93,24 +94,29 @@ public class WriteBatchImpl implements WriteBatch {
         if (isVersioned(entity)) {
             final String path = entityHelper.getDocumentPath(entity);
             final Precondition precondition = precondition(entity, path);
-            entityHelper.setUpdateTime(entity);
+            final Map<String, Object> times = EntityWrites.updateTimes(beanMapper, new Date());
+            EntityWrites.stampInPlace(beanMapper, entity, times);
             try {
-                VersionSupport.update(updateBuilder, document, EntityWrites.forSet(beanMapper, entity, namingStrategy), precondition);
+                VersionSupport.update(updateBuilder, document, EntityWrites.forSet(beanMapper, entity, namingStrategy, times),
+                        precondition);
             } catch (final IllegalStateException e) {
                 throw reject(e);
             }
-            versionedByWrite.put(writeCount, entity);
+            if (!beanMapper.isRecord()) {
+                // a record cannot get its new version: it is read again before its next write
+                versionedByWrite.put(writeCount, entity);
+            }
             versionedPaths.add(path);
         } else if (overwrite) {
             // replaces the document: the body is new, so a missing create time is stamped
-            final Date date = new Date();
-            entityHelper.setUpdateTime(entity, date);
-            EntityWrites.setCreateTimeIfAbsent(entityHelper, entity, date);
-            updateBuilder.set(document, beanMapper.serialize(entity, namingStrategy));
+            final Map<String, Object> times = EntityWrites.overwriteTimes(beanMapper, entity, new Date());
+            EntityWrites.stampInPlace(beanMapper, entity, times);
+            updateBuilder.set(document, EntityWrites.serialize(beanMapper, entity, namingStrategy, times));
         } else {
             // merges into the document; a null create time is left out, so the stored one stays
-            entityHelper.setUpdateTime(entity);
-            updateBuilder.set(document, EntityWrites.forSet(beanMapper, entity, namingStrategy), SetOptions.merge());
+            final Map<String, Object> times = EntityWrites.updateTimes(beanMapper, new Date());
+            EntityWrites.stampInPlace(beanMapper, entity, times);
+            updateBuilder.set(document, EntityWrites.forSet(beanMapper, entity, namingStrategy, times), SetOptions.merge());
         }
         writeCount++;
     }
@@ -215,7 +221,7 @@ public class WriteBatchImpl implements WriteBatch {
         return t != null && t == rejection;
     }
 
-    /** Sets the version of each versioned entity created or set from the commit's write results. */
+    /** Sets the version of each versioned class created or set from the commit's write results; records get none. */
     void applyVersions(final List<WriteResult> results) {
         versionedByWrite.forEach((index, entity) -> entityHelper.setVersion(entity, results.get(index).getUpdateTime()));
     }

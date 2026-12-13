@@ -23,10 +23,24 @@ import java.util.function.Function;
 @SuppressWarnings("unchecked")
 public interface PersistenceService {
 
+    /**
+     * Creates the document; it fails if one exists. Both times get the same value, a missing id is generated and
+     * stored in the {@code @Id} field, and a versioned entity gets the new version. Returns the entity with them: the
+     * same instance for a class, a new instance for a record (the record passed in is not changed).
+     */
     <T> T create(T entity);
 
+    /**
+     * Merges each entity into its document. The update time is stamped and a null {@code @CreateTime} is left out. A
+     * class gets the update time, and a versioned class its new version, in place; a record is not changed, so a
+     * versioned record must be read again before its next write.
+     */
     <T> List<WriteResult> set(T... entities);
 
+    /**
+     * Writes one stored field of the entity. The update time is stamped like {@link #set(Object[])} does: in place for
+     * a class, only in the written map for a record.
+     */
     <T> WriteResult set(T entity, Attribute<T, ?> attribute);
 
     <T> WriteResult set(SetAttribute<T> setAttribute);

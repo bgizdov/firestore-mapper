@@ -53,6 +53,7 @@ public class EntityHelperImpl implements EntityHelper {
     @SuppressWarnings("unchecked")
     @Override
     public <T> void setId(final T entity, final String id) {
+        BeanMapper.requireMutable(entity.getClass());
 
         final Class<T> aClass = (Class<T>) entity.getClass();
         final BeanMapper<T> beanMapper = ClassMapper.getBeanMapper(aClass);
@@ -89,6 +90,7 @@ public class EntityHelperImpl implements EntityHelper {
     }
 
     @Override public <T> boolean setCreateTime(T entity, Date date) {
+        BeanMapper.requireMutable(entity.getClass());
         final BeanMapper<T> beanMapper = ClassMapper.getBeanMapper((Class<T>) entity.getClass());
         final Optional<String> createTime = beanMapper.getCreateTime();
         if (createTime.isPresent()) {
@@ -124,6 +126,7 @@ public class EntityHelperImpl implements EntityHelper {
     }
 
     @Override public <T> boolean setUpdateTime(T entity, Date date) {
+        BeanMapper.requireMutable(entity.getClass());
         final BeanMapper<T> beanMapper = ClassMapper.getBeanMapper((Class<T>) entity.getClass());
         final Optional<String> updateTime = beanMapper.getUpdateTime();
         if (updateTime.isPresent()) {
@@ -154,6 +157,7 @@ public class EntityHelperImpl implements EntityHelper {
     @Override
     @SuppressWarnings("unchecked")
     public <T> void setVersion(final T entity, final Timestamp version) {
+        BeanMapper.requireMutable(entity.getClass());
         ClassMapper.getBeanMapper((Class<T>) entity.getClass()).setVersion(entity, version);
     }
 

@@ -8,7 +8,6 @@ import io.github.bgizdov.firestore.mapper.exception.PersistenceException;
 import io.github.bgizdov.firestore.mapper.provider.firestore.query.QueryBuilder;
 import io.github.bgizdov.firestore.mapper.transaction.Transaction;
 
-import io.github.bgizdov.firestore.mapper.util.ClassMapperHelper;
 import io.github.bgizdov.firestore.mapper.util.PropertyNamingStrategy;
 import java.util.List;
 import java.util.Optional;
@@ -42,11 +41,7 @@ public class TransactionImpl extends WriteBatchImpl implements Transaction {
                     .get()
                     .getDocuments()
                     .stream()
-                    .map(doc -> {
-                        final T object = ClassMapperHelper.toObject(queryBuilder.getResultType(), doc, namingStrategy);
-                        entityHelper.setId(object, doc.getId());
-                        return object;
-                    })
+                    .map(doc -> EntityReads.read(entityHelper, queryBuilder.getResultType(), doc, namingStrategy))
                     .collect(Collectors.toList());
         } catch (final Exception e) {
             throw new PersistenceException(e);
@@ -59,12 +54,7 @@ public class TransactionImpl extends WriteBatchImpl implements Transaction {
             final QueryBuilder<T> queryBuilder = (QueryBuilder<T>) query;
             final DocumentReference document = firestore.document(queryBuilder.resolvePath(config));
             final DocumentSnapshot documentSnapshot = transaction.get(document).get();
-            final T object = ClassMapperHelper.toObject(queryBuilder.getResultType(), documentSnapshot, namingStrategy);
-            return Optional.ofNullable(object)
-                    .map(e -> {
-                        entityHelper.setId(e, documentSnapshot.getId());
-                        return e;
-                    });
+            return Optional.ofNullable(EntityReads.read(entityHelper, queryBuilder.getResultType(), documentSnapshot, namingStrategy));
         } catch (final Exception e) {
             throw new PersistenceException(e);
         }

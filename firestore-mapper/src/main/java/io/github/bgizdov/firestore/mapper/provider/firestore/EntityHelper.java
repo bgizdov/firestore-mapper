@@ -14,6 +14,9 @@ import java.util.Set;
 /**
  * Paths, ids, times and versions of entities. Each service has its own helper, built from its
  * {@link PersistenceConfig}, so paths carry that service's collection prefix.
+ * <p>
+ * The setters change the entity in place, so they throw an {@link UnsupportedOperationException}
+ * ("record entities are immutable") for a record; the getters work for classes and records.
  */
 public interface EntityHelper {
 

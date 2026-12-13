@@ -9,12 +9,18 @@ import java.util.List;
 
 public interface WriteBatch {
 
+    /**
+     * Queues the creation of the document. The id is known at once, so the entity is returned with its id and both
+     * times: the same instance for a class, a new instance for a record. A versioned class gets its version after the
+     * commit; a versioned record gets none and must be read before a versioned write.
+     */
     <T> T create(T entity);
 
     /**
      * Writes the entity, merging it into the stored document like {@code PersistenceService.set}:
      * stored fields the entity does not map are kept, and a null {@code @CreateTime} is left out so the
-     * stored create time survives. The update time is stamped; null fields are written as nulls.
+     * stored create time survives. The update time is stamped; null fields are written as nulls. A record
+     * is not changed: its update time goes only into the write.
      */
     <T> void set(T entity);
 
