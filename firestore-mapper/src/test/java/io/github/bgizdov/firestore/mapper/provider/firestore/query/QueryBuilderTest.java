@@ -173,6 +173,13 @@ class QueryBuilderTest {
     }
 
     @Test
+    void withKeysRejectsADuplicateAttributeName() {
+        assertThatThrownBy(() -> QueryBuilder.withKeys(Arrays.asList(
+                AttributeValue.of(TestClass_.testId, "t1"), AttributeValue.of(TestClass_.testId, "t2"))))
+            .isExactlyInstanceOf(IllegalArgumentException.class).hasMessageContaining("testId");
+    }
+
+    @Test
     void withKeysRejectsAMissingIdWhenCalled() {
         assertThatThrownBy(() -> QueryBuilder.withKeys(Arrays.asList(
                 AttributeValue.of(TestSubItemClass_.itemId, "i1"), AttributeValue.of(TestSubItemClass_.testId, "t1"))))

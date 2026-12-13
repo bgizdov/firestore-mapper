@@ -140,7 +140,13 @@ public final class QueryBuilder<T> extends QueryImpl<T> {
             throw new EntityDeclarationException("@Id not found for class: " + type);
         }
         final Map<String, Object> values = new HashMap<>();
-        keys.forEach(key -> values.put(key.getAttribute().getName(), key.getAttributeValue().getValue()));
+        for (final AttributeValue<T, ?> key : keys) {
+            final String name = key.getAttribute().getName();
+            if (values.containsKey(name)) {
+                throw new IllegalArgumentException("Duplicate key attribute: " + name);
+            }
+            values.put(name, key.getAttributeValue().getValue());
+        }
         try {
             for (final String field : requiredIdFields(type)) {
                 Objects.requireNonNull(values.get(field), "Id/IdReferences are required: " + field);
