@@ -3,6 +3,7 @@ package io.github.bgizdov.firestore.mapper.provider.firestore;
 import static org.junit.jupiter.api.Assertions.assertIterableEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.google.cloud.firestore.FieldPath;
 import com.google.common.collect.Lists;
@@ -14,10 +15,15 @@ import io.github.bgizdov.firestore.mapper.entity.TestClass;
 import io.github.bgizdov.firestore.mapper.entity.TestClass_;
 import io.github.bgizdov.firestore.mapper.it.entity.Money;
 import io.github.bgizdov.firestore.mapper.it.entity.Product;
+import io.github.bgizdov.firestore.mapper.it.entity.Note;
+import io.github.bgizdov.firestore.mapper.it.entity.Note_;
 import io.github.bgizdov.firestore.mapper.it.entity.Product_;
+import io.github.bgizdov.firestore.mapper.it.entity.VersionedNote;
+import io.github.bgizdov.firestore.mapper.it.entity.VersionedNote_;
 import io.github.bgizdov.firestore.mapper.metadata.AttributeValue;
 import io.github.bgizdov.firestore.mapper.metadata.ValuePath;
 import io.github.bgizdov.firestore.mapper.util.PropertyNamingStrategies;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Date;
 import java.util.ArrayList;
@@ -195,6 +201,21 @@ class AttributeValueHelperTest {
 
         assertThat(snake.storedFields(keys, Map.of("testValue", "v"))).containsOnlyKeys("test_value");
         assertThat(attributeValueHelper.storedFields(keys, Map.of("testValue", "v"))).containsOnlyKeys("testValue");
+    }
+
+    @Test
+    void keyBasedFieldsRejectNamesThatAreNotStoredProperties() {
+        final List<AttributeValue<Note, ?>> noteKeys = AttributeValue.with(Note_.id, "n1").build();
+        final List<AttributeValue<VersionedNote, ?>> versionedKeys = AttributeValue.with(VersionedNote_.id, "n1").build();
+
+        assertThatThrownBy(() -> snake.storedFields(noteKeys, Map.of("scratch", "x")))
+            .isExactlyInstanceOf(IllegalArgumentException.class).hasMessageContaining("scratch");
+        assertThatThrownBy(() -> snake.storedFields(versionedKeys, Map.of("version", Instant.now())))
+            .isExactlyInstanceOf(IllegalArgumentException.class).hasMessageContaining("version");
+        assertThatThrownBy(() -> snake.storedFields(noteKeys, Map.of("noteTxt", "x")))
+            .isExactlyInstanceOf(IllegalArgumentException.class).hasMessageContaining("noteTxt");
+        assertThatThrownBy(() -> snake.storedFields(noteKeys, Map.of("tags.home", "x")))
+            .isExactlyInstanceOf(IllegalArgumentException.class).hasMessageContaining("tags.home");
     }
 
     @Test

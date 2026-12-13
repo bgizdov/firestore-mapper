@@ -287,9 +287,16 @@ class PersistenceServiceImpl implements PersistenceService {
 
     @Override
     public <T> WriteResult updateFields(final List<AttributeValue<T, ?>> keys, final Map<String, Object> fields) {
+        final DocumentReference document;
         try {
-            final DocumentReference document = firestore.document(entityHelper.getDocumentPath(keys));
-            return document.update(attributeValueHelper.storedFields(keys, fields)).get();
+            document = firestore.document(entityHelper.getDocumentPath(keys));
+        } catch (final Exception e) {
+            throw new PersistenceException(e);
+        }
+        // a name that is not a stored property is the caller's mistake: IllegalArgumentException, not wrapped
+        final Map<String, Object> storedFields = attributeValueHelper.storedFields(keys, fields);
+        try {
+            return document.update(storedFields).get();
         } catch (final Exception e) {
             throw new PersistenceException(e);
         }

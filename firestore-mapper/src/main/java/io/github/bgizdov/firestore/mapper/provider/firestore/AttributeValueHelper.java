@@ -41,7 +41,10 @@ public class AttributeValueHelper {
     /**
      * The fields of a key-based {@code updateFields} in their stored form: each top-level name is a Java
      * property name of the class the keys belong to, translated to its stored name. A name that is a
-     * stored property of the class also has its value converted the way {@code set(entity)} converts it.
+     * stored property of the class and has its value converted the way {@code set(entity)} converts it.
+     *
+     * @throws IllegalArgumentException if a name is not a stored property of the class: the
+     *         {@code @Version} property, a {@code @Transient} one, a typo or a dotted path
      */
     public <T> Map<String, Object> storedFields(final List<AttributeValue<T, ?>> keys,
                                                 final Map<String, Object> fields) {
@@ -49,10 +52,12 @@ public class AttributeValueHelper {
         final Map<String, Object> result = new HashMap<>();
         for (final Map.Entry<String, Object> entry : fields.entrySet()) {
             final String name = entry.getKey();
-            final Object value = beanMapper.hasProperty(name)
-                    ? beanMapper.toStoredValue(name, entry.getValue(), namingStrategy)
-                    : ClassMapper.serialize(entry.getValue(), namingStrategy);
-            result.put(beanMapper.storedName(name, namingStrategy), value);
+            if (!beanMapper.hasProperty(name)) {
+                throw new IllegalArgumentException("Not a stored property of "
+                        + getDeclaringClass(keys).getName() + ": " + name);
+            }
+            result.put(beanMapper.storedName(name, namingStrategy),
+                    beanMapper.toStoredValue(name, entry.getValue(), namingStrategy));
         }
         return result;
     }
