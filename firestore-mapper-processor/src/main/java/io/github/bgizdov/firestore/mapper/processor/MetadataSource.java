@@ -20,7 +20,7 @@ import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 /**
- * Renders the source of one metadata class: a {@code public static volatile} attribute per non-static field declared
+ * Renders the source of one metadata class: a {@code public static final} attribute per non-static field declared
  * on the entity, filled by a static initializer through {@code Attributes}.
  */
 final class MetadataSource {
@@ -72,7 +72,7 @@ final class MetadataSource {
                 type = writer.reference(Names.ATTRIBUTE) + "<" + entityName + ", " + writer.typeArgument(field.asType()) + ">";
                 factory = "attribute";
             }
-            declarations.append("    public static volatile ").append(type).append(' ').append(name).append(";\n");
+            declarations.append("    public static final ").append(type).append(' ').append(name).append(";\n");
             if (attributes == null) {
                 // a field named Attributes would hide the class in the initializer, and a qualified name can be
                 // hidden by a field named after its first package (io); methods are never hidden by fields

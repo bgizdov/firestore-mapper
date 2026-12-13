@@ -19,11 +19,12 @@ class ExistingClassTest {
             package com.example;
 
             import io.github.bgizdov.firestore.mapper.metadata.Attribute;
+            import io.github.bgizdov.firestore.mapper.metadata.Attributes;
             import io.github.bgizdov.firestore.mapper.metadata.Metadata;
 
             @Metadata(Person.class)
             public class Person_ {
-                public static volatile Attribute<Person, String> personId;
+                public static final Attribute<Person, String> personId = Attributes.attribute(Person.class, "personId");
             }
             """;
 
@@ -99,7 +100,7 @@ class ExistingClassTest {
 
         assertThat(result.success()).as(result.toString()).isTrue();
         assertThat(result.diagnostics()).isEmpty();
-        assertThat(result.generated("com.example.Person_")).contains("public static volatile Attribute<Person, String> name;");
+        assertThat(result.generated("com.example.Person_")).contains("public static final Attribute<Person, String> name;");
     }
 
     @Test
@@ -114,7 +115,7 @@ class ExistingClassTest {
                 @Generated("io.github.bgizdov.firestore.mapper.processor.MetadataGenerator")
                 @Metadata(Person.class)
                 public final class Person_ {
-                    public static volatile Attribute<Person, String> personId;
+                    public static final Attribute<Person, String> personId = null;
                 }
                 """;
         // the stale copy is visible on the source path, the way an IDE or an earlier build leaves it, but is not an input
@@ -127,7 +128,7 @@ class ExistingClassTest {
 
         assertThat(result.success()).as(result.toString()).isTrue();
         assertThat(result.diagnostics()).isEmpty();
-        assertThat(result.generated("com.example.Person_")).contains("public static volatile Attribute<Person, String> name;");
+        assertThat(result.generated("com.example.Person_")).contains("public static final Attribute<Person, String> name;");
     }
 
     @Test

@@ -26,6 +26,7 @@ class ChecksTest {
             import io.github.bgizdov.firestore.mapper.entity.Transient;
             import io.github.bgizdov.firestore.mapper.entity.UpdateTime;
             import io.github.bgizdov.firestore.mapper.metadata.Attribute;
+import io.github.bgizdov.firestore.mapper.metadata.Attributes;
             import io.github.bgizdov.firestore.mapper.metadata.Metadata;
 
             import java.util.Collection;
@@ -391,41 +392,75 @@ class ChecksTest {
     }
 
     @Test
-    void handWrittenMetadataFieldNotOnTheEntityIsAWarning() {
+    void handWrittenMetadataFieldNotOnTheEntityIsAnError() {
+        final String body = """
+                @Metadata(Person.class)
+                public class People_ {
+                    public static final Attribute<Person, String> personId = Attributes.attribute(Person.class, "personId");
+                    public static final Attribute<Person, String> missing = Attributes.attribute(Person.class, "missing");
+                }
+                """;
+        final InMemoryCompiler.Result result = compile("People_", body);
+
+        assertThat(result.success()).as(result.toString()).isFalse();
+        assertOnly(result, Diagnostic.Kind.ERROR, "field not mapped correctly: missing, class: com.example.People_", body, "missing =");
+    }
+
+    @Test
+    void handWrittenMetadataFieldNamedAfterAnEntityFieldThatIsNotAnAttributeIsAnError() {
+        final String body = """
+                @Metadata(Person.class)
+                public class People_ {
+                    public static final String personId = "personId";
+                }
+                """;
+        final InMemoryCompiler.Result result = compile("People_", body);
+
+        assertThat(result.success()).as(result.toString()).isFalse();
+        assertOnly(result, Diagnostic.Kind.ERROR, "field should be of type Attribute: personId, class: com.example.People_",
+                body, "personId =");
+    }
+
+    @Test
+    void handWrittenMetadataMayHoldHelperConstants() {
+        final String body = """
+                @Metadata(Person.class)
+                public class People_ {
+                    public static final String COLLECTION = "people";
+                    private static final int PAGE_SIZE = 20;
+                    public static final Attribute<Person, String> personId = Attributes.attribute(Person.class, "personId");
+                }
+                """;
+        final InMemoryCompiler.Result result = compile("People_", body);
+
+        assertThat(result.success()).as(result.toString()).isTrue();
+        assertThat(result.diagnostics()).isEmpty();
+    }
+
+    @Test
+    void handWrittenMetadataWithANonFinalStaticAttributeIsAWarning() {
         final String body = """
                 @Metadata(Person.class)
                 public class People_ {
                     public static volatile Attribute<Person, String> personId;
-                    public static volatile Attribute<Person, String> missing;
                 }
                 """;
         final InMemoryCompiler.Result result = compile("People_", body);
 
         assertThat(result.success()).as(result.toString()).isTrue();
-        assertOnly(result, Diagnostic.Kind.WARNING, "field not mapped correctly: missing, class: com.example.People_", body, "missing;");
-    }
-
-    @Test
-    void handWrittenMetadataFieldThatIsNotAnAttributeIsAWarning() {
-        final String body = """
-                @Metadata(Person.class)
-                public class People_ {
-                    public static volatile String personId;
-                }
-                """;
-        final InMemoryCompiler.Result result = compile("People_", body);
-
-        assertThat(result.success()).as(result.toString()).isTrue();
-        assertOnly(result, Diagnostic.Kind.WARNING, "field should be of type Attribute: personId, class: com.example.People_",
+        assertOnly(result, Diagnostic.Kind.WARNING,
+                "static Attribute field is not final: personId, class: com.example.People_;"
+                        + " hand-written metadata classes are no longer filled by a package scan,"
+                        + " declare it public static final and initialise it with Attributes.attribute (see docs/entities.md)",
                 body, "personId;");
     }
 
     @Test
-    void handWrittenMetadataForARecordIsAWarning() {
+    void handWrittenMetadataForARecordHasNoDiagnostic() {
         final String body = """
                 @Metadata(Point.class)
                 public class Point_ {
-                    public static volatile Attribute<Point, Integer> x;
+                    public static final Attribute<Point, Integer> x = Attributes.attribute(Point.class, "x");
                 }
                 """;
         final InMemoryCompiler.Result result = InMemoryCompiler.create()
@@ -434,8 +469,7 @@ class ChecksTest {
                 .compile();
 
         assertThat(result.success()).as(result.toString()).isTrue();
-        assertOnly(result, Diagnostic.Kind.WARNING,
-                "@Metadata target is a record: records cannot be entities before 3.0, class: com.example.Point", body, "public class Point_");
+        assertThat(result.diagnostics()).isEmpty();
     }
 
     @Test
@@ -443,7 +477,7 @@ class ChecksTest {
         final String body = """
                 @Metadata(Person.class)
                 public class People_ {
-                    public static volatile Attribute<Person, String> personId;
+                    public static final Attribute<Person, String> personId = Attributes.attribute(Person.class, "personId");
                 }
                 """;
         final InMemoryCompiler.Result result = compile("People_", body);
