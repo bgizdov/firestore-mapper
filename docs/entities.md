@@ -64,7 +64,7 @@ A class may have only one `@Id` field.
 
 ## `@CreateTime` and `@UpdateTime`
 
-The library fills these fields for you. `@CreateTime` is set when the document is created. On `create` both fields get the same time.
+The library fills these fields for you. `@CreateTime` is set when the document is created, by `create`. On `create` both fields get the same time. `set` does not set it: it writes the create time only if the entity carries one, so a stored one is kept (see [writing](writing.md#sett)).
 
 The field type can be `Date` or `LocalDateTime`. `Person` above uses `Date`. `Audit` uses `LocalDateTime`:
 

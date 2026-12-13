@@ -39,7 +39,7 @@ public class WritingExamples {
         final Person person = new Person();
         person.setPersonId("p1");
         person.setName("Grace");
-        final List<WriteResult> results = service.set(person); // age is written as null
+        final List<WriteResult> results = service.set(person); // age is written as null, the create time is left out
         // end::set-merge[]
         return results;
     }

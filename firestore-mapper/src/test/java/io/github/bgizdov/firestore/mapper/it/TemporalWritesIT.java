@@ -21,7 +21,7 @@ import java.util.Map;
 /**
  * Writes to {@code LocalDate} and {@code LocalDateTime} fields: attribute-based writes store what
  * {@code set(entity)} stores, null temporals stay null, and a null {@code LocalDateTime} create time
- * is stamped instead of failing.
+ * is stamped by {@code create} and left out by {@code set} instead of failing.
  */
 class TemporalWritesIT extends EmulatorTestSupport {
 
@@ -153,18 +153,49 @@ class TemporalWritesIT extends EmulatorTestSupport {
     }
 
     @Test
-    void setEntityStampsANullLocalDateTimeCreateTime() {
+    void setEntityLeavesOutANullLocalDateTimeCreateTime() {
         final Audit audit = new Audit();
         audit.setId("a1");
         audit.setDisplayName("x");
 
         service.set(audit);
 
+        final Map<String, Object> raw = rawDocument("audit/a1");
+        assertThat(raw).doesNotContainKey("createdAt");
+        assertThat(raw.get("updatedAt")).isInstanceOf(Timestamp.class);
+    }
+
+    @Test
+    void createStampsALocalDateTimeCreateTime() {
+        final Audit audit = new Audit();
+        audit.setId("a1");
+        audit.setDisplayName("x");
+
+        service.create(audit);
+
         assertThat(rawDocument("audit/a1").get("createdAt")).isInstanceOf(Timestamp.class);
     }
 
     @Test
-    void setEntityAttributeStampsANullLocalDateTimeCreateTime() {
+    void setEntityKeepsAStoredLocalDateTimeCreateTime() {
+        final Audit audit = new Audit();
+        audit.setId("a1");
+        audit.setDisplayName("x");
+        service.create(audit);
+        final Object created = rawDocument("audit/a1").get("createdAt");
+
+        final Audit again = new Audit();
+        again.setId("a1");
+        again.setDisplayName("y");
+        service.set(again);
+
+        final Map<String, Object> raw = rawDocument("audit/a1");
+        assertThat(raw.get("createdAt")).isEqualTo(created);
+        assertThat(raw.get("displayName")).isEqualTo("y");
+    }
+
+    @Test
+    void setEntityAttributeDoesNotStampTheCreateTimeInMemory() {
         final Audit audit = new Audit();
         audit.setId("a1");
         audit.setDisplayName("x");
@@ -173,6 +204,6 @@ class TemporalWritesIT extends EmulatorTestSupport {
 
         final Map<String, Object> raw = rawDocument("audit/a1");
         assertThat(raw.get("displayName")).isEqualTo("x");
-        assertThat(audit.getCreatedAt()).isNotNull();
+        assertThat(audit.getCreatedAt()).isNull();
     }
 }

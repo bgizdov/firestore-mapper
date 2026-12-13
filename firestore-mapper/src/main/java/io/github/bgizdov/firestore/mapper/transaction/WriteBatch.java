@@ -11,7 +11,20 @@ public interface WriteBatch {
 
     <T> T create(T entity);
 
+    /**
+     * Writes the entity, merging it into the stored document like {@code PersistenceService.set}:
+     * stored fields the entity does not map are kept, and a null {@code @CreateTime} is left out so the
+     * stored create time survives. The update time is stamped; null fields are written as nulls.
+     */
     <T> void set(T entity);
+
+    /**
+     * Replaces the document with the entity, like {@code PersistenceService.setOverwrite}. A null
+     * {@code @CreateTime} is stamped, as the document body is new.
+     *
+     * @throws UnsupportedOperationException for an entity with a {@code @Version} field: use {@link #set(Object)}
+     */
+    <T> void setOverwrite(T entity);
 
     <T> void set(SetAttribute<T> setAttribute);
 

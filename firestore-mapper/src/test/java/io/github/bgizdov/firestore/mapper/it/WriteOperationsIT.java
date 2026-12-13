@@ -17,6 +17,7 @@ import io.github.bgizdov.firestore.mapper.metadata.UpdateAttribute;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -126,8 +127,8 @@ class WriteOperationsIT extends EmulatorTestSupport {
 
         assertThat(created.getPersonId()).isNotBlank();
         final Map<String, Object> expected = personDoc("Ada", 30L);
-        // the generated id is only in the path and on the returned entity; the stored id field is an explicit null
-        expected.put("personId", null);
+        // the generated id is stored in the @Id field, like an explicit id
+        expected.put("personId", created.getPersonId());
         assertStored("person/" + created.getPersonId(), expected, PERSON_TIMES);
     }
 
@@ -156,9 +157,30 @@ class WriteOperationsIT extends EmulatorTestSupport {
     void setCreatesWhenAbsent() {
         service.set(person("p1", "Ada", 30));
 
+        // set() never invents a create time: the key is left out, only the update time is stamped
+        assertStored(PERSON, personDoc("Ada", 30L), "lastModified");
+    }
+
+    @Test
+    void setWritesTheCreateTimeTheEntityCarries() {
+        final Person person = person("p1", "Ada", 30);
+        final Date created = new Date(1_000_000L);
+        person.setCreated(created);
+
+        service.set(person);
+
         final Map<String, Object> raw = assertStored(PERSON, personDoc("Ada", 30L), PERSON_TIMES);
-        // set() on an absent document stamps both times, equal to each other
-        assertThat(time(raw, "created")).isEqualTo(time(raw, "lastModified"));
+        assertThat(raw.get("created")).isEqualTo(Timestamp.of(created));
+    }
+
+    @Test
+    void setDoesNotStampTheCreateTimeInMemory() {
+        final Person person = person("p1", "Ada", 30);
+
+        service.set(person);
+
+        assertThat(person.getCreated()).isNull();
+        assertThat(person.getLastModified()).isNotNull();
     }
 
     @Test
@@ -171,10 +193,9 @@ class WriteOperationsIT extends EmulatorTestSupport {
 
         // a null field is written as an explicit null, so the merge overwrites the stored age
         final Map<String, Object> raw = assertStored(PERSON, personDoc("Grace", null), PERSON_TIMES);
-        // merge set re-stamps BOTH times: created is replaced by the new time, equal to lastModified
-        assertThat(time(raw, "created")).isGreaterThan(time(before, "created"));
+        // the null create time is left out of the write, so merge keeps the stored one
+        assertThat(time(raw, "created")).isEqualTo(time(before, "created"));
         assertThat(time(raw, "lastModified")).isGreaterThan(time(before, "lastModified"));
-        assertThat(time(raw, "created")).isEqualTo(time(raw, "lastModified"));
     }
 
     @Test
@@ -187,7 +208,7 @@ class WriteOperationsIT extends EmulatorTestSupport {
 
         // age is stored as an explicit null, not left out
         final Map<String, Object> raw = assertStored(PERSON, personDoc("Grace", null), PERSON_TIMES);
-        // overwrite re-stamps both times, like merge set
+        // overwrite replaces the document, so it stamps both times when the entity carries no create time
         assertThat(time(raw, "created")).isGreaterThan(time(before, "created"));
         assertThat(time(raw, "lastModified")).isGreaterThan(time(before, "lastModified"));
         assertThat(time(raw, "created")).isEqualTo(time(raw, "lastModified"));
@@ -205,6 +226,15 @@ class WriteOperationsIT extends EmulatorTestSupport {
         // set(entity, attribute) touches neither timestamp
         assertThat(time(raw, "created")).isEqualTo(time(before, "created"));
         assertThat(time(raw, "lastModified")).isEqualTo(time(before, "lastModified"));
+    }
+
+    @Test
+    void setSingleAttributeDoesNotStampTheCreateTimeInMemory() {
+        final Person person = person("p1", "Ada", 30);
+
+        service.set(person, Person_.age);
+
+        assertThat(person.getCreated()).isNull();
     }
 
     @Test

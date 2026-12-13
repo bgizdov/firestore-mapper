@@ -57,12 +57,14 @@ public class WriteBatchImpl implements WriteBatch {
     public <T> T create(final T entity) {
         final CollectionReference collectionReference = getCollectionReference(entity);
         final String id = entityHelper.getId(entity);
-        entityHelper.setCreateTime(entity);
-        entityHelper.setUpdateTime(entity);
+        final Date date = new Date();
+        entityHelper.setCreateTime(entity, date);
+        entityHelper.setUpdateTime(entity, date);
         final DocumentReference document = id == null ? collectionReference.document() : collectionReference.document(id);
         final BeanMapper<T> beanMapper = ClassMapper.getBeanMapper(getBeanClass(entity));
 
-        updateBuilder.create(document, beanMapper.serialize(entity, namingStrategy));
+        updateBuilder.create(document, EntityWrites.forCreate(beanMapper, entity, namingStrategy, id == null ? document.getId() : null));
+        // the id is needed inside the batch function (it names the document), so it is set when the write is queued
         entityHelper.setId(entity, document.getId());
         if (isVersioned(entity)) {
             versionedByWrite.put(writeCount, entity);
@@ -74,22 +76,41 @@ public class WriteBatchImpl implements WriteBatch {
 
     @Override
     public <T> void set(final T entity) {
+        write(entity, false);
+    }
+
+    @Override
+    public <T> void setOverwrite(final T entity) {
+        write(entity, true);
+    }
+
+    private <T> void write(final T entity, final boolean overwrite) {
         final DocumentReference document = getDocumentReference(entity);
         final BeanMapper<T> beanMapper = ClassMapper.getBeanMapper(getBeanClass(entity));
+        if (overwrite && isVersioned(entity)) {
+            throw reject(new UnsupportedOperationException("setOverwrite cannot check @Version; use set"));
+        }
         if (isVersioned(entity)) {
             final String path = entityHelper.getDocumentPath(entity);
             final Precondition precondition = precondition(entity, path);
             entityHelper.setUpdateTime(entity);
             try {
-                VersionSupport.update(updateBuilder, document, beanMapper.serialize(entity, namingStrategy), precondition);
+                VersionSupport.update(updateBuilder, document, EntityWrites.forSet(beanMapper, entity, namingStrategy), precondition);
             } catch (final IllegalStateException e) {
                 throw reject(e);
             }
             versionedByWrite.put(writeCount, entity);
             versionedPaths.add(path);
-        } else {
-            entityHelper.setUpdateTime(entity);
+        } else if (overwrite) {
+            // replaces the document: the body is new, so a missing create time is stamped
+            final Date date = new Date();
+            entityHelper.setUpdateTime(entity, date);
+            EntityWrites.setCreateTimeIfAbsent(entityHelper, entity, date);
             updateBuilder.set(document, beanMapper.serialize(entity, namingStrategy));
+        } else {
+            // merges into the document; a null create time is left out, so the stored one stays
+            entityHelper.setUpdateTime(entity);
+            updateBuilder.set(document, EntityWrites.forSet(beanMapper, entity, namingStrategy), SetOptions.merge());
         }
         writeCount++;
     }

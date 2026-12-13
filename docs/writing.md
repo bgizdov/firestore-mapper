@@ -5,7 +5,7 @@
 | Method | Writes | Returns | Create time | Update time |
 | --- | --- | --- | --- | --- |
 | `create(entity)` | a new document | the entity | set | set |
-| `set(entities...)` | all fields, merged | `List<WriteResult>` | set if the entity has none | set |
+| `set(entities...)` | all fields, merged | `List<WriteResult>` | written only if the entity has one | set |
 | `setOverwrite(entities...)` | all fields, replacing the document | `List<WriteResult>` | set if the entity has none | set |
 | `set(entity, attribute)` | one field | `WriteResult` | not written | not written |
 | `set(SetAttribute)` | the listed fields | `WriteResult` | not written | set (see the note on naming strategies below) |
@@ -32,7 +32,7 @@ final Person created = service.create(person);
 final String generatedId = created.getPersonId();
 ```
 
-If the id is not set, Firestore generates one. It is set on the returned entity. The stored `personId` field stays `null`; the id is only in the document path.
+If the id is not set, Firestore generates one. It is stored in the `personId` field, like an id you set yourself, and it is set on the returned entity after the write succeeds.
 
 Both times get the same value. If a document with that id exists, `create` throws a `PersistenceException` and the stored document is not changed.
 
@@ -45,12 +45,12 @@ Both times get the same value. If a document with that id exists, `create` throw
 final Person person = new Person();
 person.setPersonId("p1");
 person.setName("Grace");
-final List<WriteResult> results = service.set(person); // age is written as null
+final List<WriteResult> results = service.set(person); // age is written as null, the create time is left out
 ```
 
-A field that is `null` in the entity is written as `null`. Here the stored `age` becomes `null`, even if it was 30 before.
+`set` saves the whole state of the entity, so a field that is `null` in the entity is written as `null`. Here the stored `age` becomes `null`, even if it was 30 before. To change some fields and leave the rest alone, use `set(entity, attribute)` or `set(SetAttribute)`.
 
-`set` sets the update time. It sets the create time too when the entity has no create time. Because a fresh entity has none, `set` normally replaces the stored create time with the new time. To keep the stored create time, load the entity first and pass that one in.
+`set` sets the update time. It never invents a create time: when the entity's `@CreateTime` field is `null`, the key is left out of the write, so the merge keeps the stored value. A document that `set` creates therefore has no create time. Use `create` for that, or give the entity a create time yourself. An entity you loaded carries its create time, and `set` writes it back unchanged. The same holds for `set` in batches and transactions, and for versioned entities.
 
 ## `setOverwrite`
 
@@ -64,7 +64,7 @@ person.setName("Grace");
 final List<WriteResult> results = service.setOverwrite(person);
 ```
 
-Unset fields are stored as `null`. The times behave as in `set`: the update time is always set, and the create time is set when the entity has none.
+Unset fields are stored as `null`. The update time is always set. Because the document is replaced, a missing create time cannot be left to a merge, so `setOverwrite` sets it when the entity has none. Versioned entities are not supported: it throws an `UnsupportedOperationException`, use `set`.
 
 ## `set(T, Attribute)`
 
@@ -221,7 +221,7 @@ A field with `@Version` (type `Instant` or `Timestamp`) holds the update time of
 For an entity with a version:
 
 - `create` works as usual and sets the version from the write result.
-- `set(entity...)` and `set(entity, attribute)` become an update of the full map that fails if the document changed since it was read. Null fields are written as explicit nulls. An update replaces each top-level field, so a nested map is replaced, not merged as in a plain `set`. The version is refreshed after the write.
+- `set(entity...)` and `set(entity, attribute)` become an update of the full map that fails if the document changed since it was read. Null fields are written as explicit nulls, except a null create time, which is left out as in a plain `set`. An update replaces each top-level field, so a nested map is replaced, not merged as in a plain `set`. The version is refreshed after the write.
 - `set(entity, attribute)` on an attribute that is not stored (for example the version itself) throws an `IllegalArgumentException`.
 - `delete` fails if the document changed or is gone. It does not refresh the version.
 - `setOverwrite` throws an `UnsupportedOperationException`.

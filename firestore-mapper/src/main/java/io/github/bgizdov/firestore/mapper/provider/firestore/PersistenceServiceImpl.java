@@ -67,7 +67,9 @@ class PersistenceServiceImpl implements PersistenceService {
             entityHelper.setUpdateTime(entity, date);
 
             final BeanMapper<T> beanMapper = ClassMapper.getBeanMapper(getClass(entity));
-            final WriteResult result = documentReference.create(beanMapper.serialize(entity, namingStrategy)).get();
+            final Map<String, Object> data = EntityWrites.forCreate(beanMapper, entity, namingStrategy,
+                    id == null ? documentReference.getId() : null);
+            final WriteResult result = documentReference.create(data).get();
             entityHelper.setId(entity, documentReference.getId());
             if (entityHelper.isVersioned(getClass(entity))) {
                 entityHelper.setVersion(entity, result.getUpdateTime());
@@ -104,17 +106,17 @@ class PersistenceServiceImpl implements PersistenceService {
             final BeanMapper<T> beanMapper = ClassMapper.getBeanMapper(getClass(entity));
             Date date = new Date();
             entityHelper.setUpdateTime(entity, date);
-            setCreateTimeOnUpdate(entity, date);
 
             if (preconditions.containsKey(entity)) {
                 // Versioned: update every top-level field if the document is unchanged since read
-                VersionSupport.update(batch, documentReference, beanMapper.serialize(entity, namingStrategy), preconditions.get(entity));
+                VersionSupport.update(batch, documentReference, EntityWrites.forSet(beanMapper, entity, namingStrategy), preconditions.get(entity));
             } else if (Objects.isNull(options)) {
-                // Overwrite the document
+                // Overwrite the document: the body is new, so a missing create time is stamped
+                EntityWrites.setCreateTimeIfAbsent(entityHelper, entity, date);
                 batch.set(documentReference, beanMapper.serialize(entity, namingStrategy));
             } else {
-                // Merge fields from new documents with existing document
-                batch.set(documentReference, beanMapper.serialize(entity, namingStrategy), options);
+                // Merge into the existing document; a null create time is left out, so the stored one stays
+                batch.set(documentReference, EntityWrites.forSet(beanMapper, entity, namingStrategy), options);
             }
 
         }
@@ -169,20 +171,6 @@ class PersistenceServiceImpl implements PersistenceService {
         return new PersistenceException(e);
     }
 
-    /**
-     * Set create time if document is created with set() method
-     * @param entity
-     * @param date
-     * @param <T>
-     */
-    private <T> void setCreateTimeOnUpdate(T entity, Date date) {
-        Optional<Date> createTimeOptional = entityHelper.getCreateTime(entity);
-        Optional<String> createTimeField = entityHelper.getCreateTimeFieldName(getClass(entity));
-        if (createTimeField.isPresent() && !createTimeOptional.isPresent()) {
-            entityHelper.setCreateTime(entity, date);
-        }
-    }
-
     @Override
     public <T> WriteResult set(final T entity, final Attribute<T, ?> attribute) {
         Attributes.requireFilled(attribute);
@@ -197,9 +185,7 @@ class PersistenceServiceImpl implements PersistenceService {
         }
         final Precondition precondition = versioned
                 ? VersionSupport.precondition(entity, entityHelper.getDocumentPath(entity)) : null;
-        Date date = new Date();
-        entityHelper.setUpdateTime(entity, date);
-        setCreateTimeOnUpdate(entity, date);
+        entityHelper.setUpdateTime(entity, new Date());
         if (versioned) {
             // the same single stored field the merge-field write would write
             final Map<String, Object> serialized = beanMapper.serialize(entity, namingStrategy);

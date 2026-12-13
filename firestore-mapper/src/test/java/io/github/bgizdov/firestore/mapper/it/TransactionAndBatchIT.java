@@ -165,10 +165,8 @@ class TransactionAndBatchIT extends EmulatorTestSupport {
         });
 
         assertThat(results).hasSize(4);
-        // the batch set stamps only the update time: the stored create time is overwritten with an explicit null
-        final Map<String, Object> p1Expected = personDoc("p1", "Grace", 1L);
-        p1Expected.put("created", null);
-        assertStored("person/p1", p1Expected, "lastModified");
+        // the batch set merges and stamps only the update time: the stored create time is kept
+        assertStored("person/p1", personDoc("p1", "Grace", 1L), "created", "lastModified");
         assertStored("person/p2", personDoc("p2", "Bob", 25L), "created", "lastModified");
         assertThat(rawDocument("person/p3")).isNull();
     }
@@ -225,6 +223,115 @@ class TransactionAndBatchIT extends EmulatorTestSupport {
         // batch/transaction UpdateAttribute: created untouched, lastModified stamped with a new Date
         assertThat(time(raw, "created")).isEqualTo(time(before, "created"));
         assertThat(time(raw, "lastModified")).isGreaterThan(time(before, "lastModified"));
+    }
+
+    private void addUnmappedKey() {
+        try {
+            firestore.document("person/p1").update("extra", "keep").get();
+        } catch (final Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @Test
+    void batchSetMergesAndKeepsUnmappedKeysAndTheCreateTime() {
+        final Map<String, Object> before = createPerson();
+        addUnmappedKey();
+
+        service.writeInBatch(b -> b.set(person("p1", "Grace", null)));
+
+        final Map<String, Object> expected = personDoc("p1", "Grace", null);
+        expected.put("extra", "keep");
+        final Map<String, Object> raw = assertStored("person/p1", expected, PERSON_TIMES);
+        assertThat(time(raw, "created")).isEqualTo(time(before, "created"));
+        assertThat(time(raw, "lastModified")).isGreaterThan(time(before, "lastModified"));
+    }
+
+    @Test
+    void batchSetOnAnAbsentDocumentLeavesTheCreateTimeOut() {
+        service.writeInBatch(b -> b.set(person("p9", "Zed", 1)));
+
+        assertStored("person/p9", personDoc("p9", "Zed", 1L), "lastModified");
+    }
+
+    @Test
+    void batchSetWritesTheCreateTimeTheEntityCarries() {
+        final Person person = person("p9", "Zed", 1);
+        final java.util.Date created = new java.util.Date(1_000_000L);
+        person.setCreated(created);
+
+        service.writeInBatch(b -> b.set(person));
+
+        final Map<String, Object> raw = assertStored("person/p9", personDoc("p9", "Zed", 1L), PERSON_TIMES);
+        assertThat(raw.get("created")).isEqualTo(Timestamp.of(created));
+    }
+
+    @Test
+    void batchSetOverwriteReplacesTheDocument() {
+        createPerson();
+        addUnmappedKey();
+
+        service.writeInBatch(b -> b.setOverwrite(person("p1", "Grace", null)));
+
+        final Map<String, Object> raw = assertStored("person/p1", personDoc("p1", "Grace", null), PERSON_TIMES);
+        assertThat(raw).doesNotContainKey("extra");
+        assertThat(time(raw, "created")).isEqualTo(time(raw, "lastModified"));
+    }
+
+    @Test
+    void batchCreateStampsBothTimesWithOneDate() {
+        service.writeInBatch(b -> b.create(person("p2", "Bob", 25)));
+
+        final Map<String, Object> raw = assertStored("person/p2", personDoc("p2", "Bob", 25L), PERSON_TIMES);
+        assertThat(time(raw, "created")).isEqualTo(time(raw, "lastModified"));
+    }
+
+    @Test
+    void batchCreateStoresAGeneratedId() {
+        final Person[] created = new Person[1];
+
+        service.writeInBatch(b -> created[0] = b.create(person(null, "Bob", 25)));
+
+        assertThat(created[0].getPersonId()).isNotBlank();
+        assertStored("person/" + created[0].getPersonId(),
+            personDoc(created[0].getPersonId(), "Bob", 25L), PERSON_TIMES);
+    }
+
+    @Test
+    void transactionSetMergesAndKeepsUnmappedKeysAndTheCreateTime() {
+        final Map<String, Object> before = createPerson();
+        addUnmappedKey();
+
+        service.runTransaction(tx -> {
+            tx.set(person("p1", "Grace", null));
+            return null;
+        });
+
+        final Map<String, Object> expected = personDoc("p1", "Grace", null);
+        expected.put("extra", "keep");
+        final Map<String, Object> raw = assertStored("person/p1", expected, PERSON_TIMES);
+        assertThat(time(raw, "created")).isEqualTo(time(before, "created"));
+    }
+
+    @Test
+    void transactionSetOverwriteReplacesTheDocument() {
+        createPerson();
+        addUnmappedKey();
+
+        service.runTransaction(tx -> {
+            tx.setOverwrite(person("p1", "Grace", null));
+            return null;
+        });
+
+        final Map<String, Object> raw = assertStored("person/p1", personDoc("p1", "Grace", null), PERSON_TIMES);
+        assertThat(raw).doesNotContainKey("extra");
+    }
+
+    @Test
+    void transactionCreateStoresAGeneratedId() {
+        final Person created = service.runTransaction(tx -> tx.create(person(null, "Bob", 25)));
+
+        assertStored("person/" + created.getPersonId(), personDoc(created.getPersonId(), "Bob", 25L), PERSON_TIMES);
     }
 
     @Test

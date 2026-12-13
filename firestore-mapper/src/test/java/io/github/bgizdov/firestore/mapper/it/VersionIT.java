@@ -8,8 +8,10 @@ import com.google.api.gax.rpc.ApiException;
 import com.google.api.gax.rpc.StatusCode;
 import com.google.cloud.Timestamp;
 import com.google.cloud.firestore.WriteResult;
+import io.github.bgizdov.firestore.mapper.entity.CreateTime;
 import io.github.bgizdov.firestore.mapper.entity.Entity;
 import io.github.bgizdov.firestore.mapper.entity.Id;
+import io.github.bgizdov.firestore.mapper.entity.UpdateTime;
 import io.github.bgizdov.firestore.mapper.entity.Version;
 import io.github.bgizdov.firestore.mapper.exception.OptimisticLockException;
 import io.github.bgizdov.firestore.mapper.exception.PersistenceException;
@@ -54,6 +56,20 @@ class VersionIT extends EmulatorTestSupport {
         @Id
         private String id;
         private String ownerName;
+        @Version
+        private Instant version;
+    }
+
+    @Data
+    @Entity("dated_account")
+    public static class DatedAccount {
+        @Id
+        private String id;
+        private String owner;
+        @CreateTime
+        private java.util.Date created;
+        @UpdateTime
+        private java.util.Date updated;
         @Version
         private Instant version;
     }
@@ -225,6 +241,68 @@ class VersionIT extends EmulatorTestSupport {
         assertThatThrownBy(() -> service.setOverwrite(account))
             .isInstanceOf(UnsupportedOperationException.class)
             .hasMessage("setOverwrite cannot check @Version; use set");
+    }
+
+    @Test
+    void batchSetOverwriteUnsupported() {
+        final Account account = service.create(account("ann", 10));
+
+        assertThatThrownBy(() -> service.writeInBatch(batch -> batch.setOverwrite(account)))
+            .isInstanceOf(UnsupportedOperationException.class)
+            .hasMessage("setOverwrite cannot check @Version; use set");
+        assertThatThrownBy(() -> service.runTransaction(tx -> {
+            tx.setOverwrite(account);
+            return null;
+        })).isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    private DatedAccount createDated() {
+        final DatedAccount dated = new DatedAccount();
+        dated.setId("d1");
+        dated.setOwner("ann");
+        return service.create(dated);
+    }
+
+    private DatedAccount readDated() {
+        return service.findById(collection(DatedAccount.class).withId("d1")).orElseThrow();
+    }
+
+    @Test
+    void setKeepsTheStoredCreateTimeWhenTheEntityHasNone() {
+        createDated();
+        final Object created = rawDocument("dated_account/d1").get("created");
+        final DatedAccount copy = readDated();
+        copy.setCreated(null);
+        copy.setOwner("bob");
+
+        service.set(copy);
+
+        final Map<String, Object> raw = rawDocument("dated_account/d1");
+        assertThat(raw).containsEntry("owner", "bob").containsEntry("created", created);
+        assertThat(copy.getCreated()).isNull();
+    }
+
+    @Test
+    void batchAndTransactionSetKeepTheStoredCreateTimeWhenTheEntityHasNone() {
+        createDated();
+        final Object created = rawDocument("dated_account/d1").get("created");
+        final DatedAccount viaBatch = readDated();
+        viaBatch.setCreated(null);
+        viaBatch.setOwner("bob");
+
+        service.writeInBatch(batch -> batch.set(viaBatch));
+
+        assertThat(rawDocument("dated_account/d1")).containsEntry("owner", "bob").containsEntry("created", created);
+        final DatedAccount viaTransaction = readDated();
+        viaTransaction.setCreated(null);
+        viaTransaction.setOwner("cy");
+
+        service.runTransaction(tx -> {
+            tx.set(viaTransaction);
+            return null;
+        });
+
+        assertThat(rawDocument("dated_account/d1")).containsEntry("owner", "cy").containsEntry("created", created);
     }
 
     @Test

@@ -108,6 +108,21 @@ public class TransactionExamples {
         return results;
     }
 
+    public void batchSetAndOverwrite(final PersistenceService service) {
+        // tag::batch-set-overwrite[]
+        service.writeInBatch(batch -> {
+            final Person grace = new Person();
+            grace.setPersonId("p1");
+            grace.setName("Grace");
+            batch.set(grace);          // merged into the stored document
+            final Person ada = new Person();
+            ada.setPersonId("p2");
+            ada.setName("Ada");
+            batch.setOverwrite(ada);   // replaces the stored document
+        });
+        // end::batch-set-overwrite[]
+    }
+
     public List<WriteResult> batchByAttribute(final PersistenceService service) {
         // tag::batch-attributes[]
         final List<WriteResult> results = service.writeInBatch(batch -> {
