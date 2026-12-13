@@ -4,7 +4,6 @@ import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import com.google.cloud.Timestamp;
 import com.google.cloud.firestore.Blob;
-import com.google.cloud.firestore.FieldValue;
 import com.google.cloud.firestore.GeoPoint;
 import com.google.cloud.firestore.annotation.DocumentId;
 import com.google.cloud.firestore.annotation.Exclude;
@@ -18,10 +17,8 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedList;
 import java.util.List;
@@ -205,12 +202,6 @@ class NamingStrategyClassMapperTest {
         }
     }
 
-    public static class WithDocumentId {
-        @DocumentId
-        public String id;
-        public String title;
-    }
-
     public static class BadDocumentIdField {
         @DocumentId
         public Integer id;
@@ -232,12 +223,6 @@ class NamingStrategyClassMapperTest {
         public void setId(Integer id) {
             this.id = id;
         }
-    }
-
-    public static class Stamped {
-        @ServerTimestamp
-        public Date created;
-        public String name;
     }
 
     public static class BadStampField {
@@ -324,7 +309,7 @@ class NamingStrategyClassMapperTest {
     }
 
     private static <T> T read(Object value, Class<T> type) {
-        return NamingStrategyClassMapper.convertToCustomClass(value, type, null);
+        return NamingStrategyClassMapper.convertToCustomClass(value, type, null, PropertyNamingStrategies.NONE);
     }
 
     private static Map<String, Object> map(Object... keyValues) {
@@ -335,113 +320,56 @@ class NamingStrategyClassMapperTest {
         return result;
     }
 
-    // ---- serialization ----------------------------------------------------------------------------------------
+    // ---- naming strategy ------------------------------------------------------------------------------------------
 
-    @Test
-    void serializesStandardTypesAndKeepsFirestoreValueTypesUntouched() {
-        final Date date = new Date(1_000L);
-        final Timestamp timestamp = Timestamp.ofTimeSecondsAndNanos(5, 6);
-        final GeoPoint geoPoint = new GeoPoint(1.5, 2.5);
-        final Blob blob = Blob.fromBytes(new byte[]{1, 2});
-
-        assertThat(NamingStrategyClassMapper.serialize(null)).isNull();
-        assertThat(NamingStrategyClassMapper.serialize(7)).isEqualTo(7);
-        assertThat(NamingStrategyClassMapper.serialize(7L)).isEqualTo(7L);
-        assertThat(NamingStrategyClassMapper.serialize(1.5d)).isEqualTo(1.5d);
-        assertThat(NamingStrategyClassMapper.serialize(2.5f)).isEqualTo(2.5f);
-        assertThat(NamingStrategyClassMapper.serialize("s")).isEqualTo("s");
-        assertThat(NamingStrategyClassMapper.serialize(true)).isEqualTo(true);
-        assertThat(NamingStrategyClassMapper.serialize(new BigDecimal("1.50"))).isEqualTo("1.50");
-        assertThat(NamingStrategyClassMapper.serialize(date)).isSameAs(date);
-        assertThat(NamingStrategyClassMapper.serialize(timestamp)).isSameAs(timestamp);
-        assertThat(NamingStrategyClassMapper.serialize(geoPoint)).isSameAs(geoPoint);
-        assertThat(NamingStrategyClassMapper.serialize(blob)).isSameAs(blob);
-        assertThat(NamingStrategyClassMapper.serialize(FieldValue.delete())).isEqualTo(FieldValue.delete());
+    public static class Person {
+        public String displayName;
+        public Color favouriteColor;
     }
 
     @Test
-    void serializesEnumsMapsAndListsRecursively() {
-        assertThat(NamingStrategyClassMapper.serialize(Color.RED)).isEqualTo("RED");
-        assertThat(NamingStrategyClassMapper.serialize(Color.GREEN)).isEqualTo("dark-green");
+    void storedNamesAreMatchedWithTheStrategyOfTheRead() {
+        final Person snake = NamingStrategyClassMapper.convertToCustomClass(
+                map("display_name", "Ann"), Person.class, null, PropertyNamingStrategies.SNAKE_CASE);
+        final Person plain = read(map("displayName", "Bob"), Person.class);
 
-        final Map<String, Object> input = map("list", java.util.Arrays.asList(1, "two", Color.GREEN), "nested", map("k", 2L));
-        assertThat(NamingStrategyClassMapper.convertToPlainJavaTypes(input))
-                .containsOnlyKeys("list", "nested")
-                .containsEntry("list", java.util.Arrays.asList(1, "two", "dark-green"))
-                .containsEntry("nested", map("k", 2L));
+        assertThat(snake.displayName).isEqualTo("Ann");
+        assertThat(plain.displayName).isEqualTo("Bob");
     }
 
     @Test
-    void serializesABeanThroughItsPublicPropertiesOnly() {
-        final WithAccessors bean = new WithAccessors();
-        bean.setName("n");
-        bean.setIgnoredFromWire(4);
+    void oneClassIsReadUnderTwoStrategiesInTurn() {
+        for (int i = 0; i < 2; i++) {
+            assertThat(read(map("display_name", "Ann"), Person.class).displayName).isNull();
+            assertThat(NamingStrategyClassMapper.convertToCustomClass(map("display_name", "Ann"), Person.class, null,
+                    PropertyNamingStrategies.SNAKE_CASE).displayName).isEqualTo("Ann");
+        }
+    }
 
-        assertThat(NamingStrategyClassMapper.serialize(bean)).isEqualTo(map(
-                "name", "n", "active", true, "ignoredFromWire", 4, "renamed", "o"));
+    /** Enum values are written as the constant's Java name under every strategy; reads accept them under every strategy. */
+    @Test
+    void enumValuesAreReadAsWrittenUnderEveryStrategy() {
+        for (PropertyNamingStrategy strategy : List.of(PropertyNamingStrategies.NONE, PropertyNamingStrategies.SNAKE_CASE,
+                PropertyNamingStrategies.UPPER_CAMEL_CASE, PropertyNamingStrategies.LOWER_CASE)) {
+            final Person red = NamingStrategyClassMapper.convertToCustomClass(
+                    map(strategy.translate("favouriteColor"), ClassMapper.serialize(Color.RED, strategy)),
+                    Person.class, null, strategy);
+            final Person green = NamingStrategyClassMapper.convertToCustomClass(
+                    map(strategy.translate("favouriteColor"), ClassMapper.serialize(Color.GREEN, strategy)),
+                    Person.class, null, strategy);
+
+            assertThat(ClassMapper.serialize(Color.GREEN, strategy)).isEqualTo("GREEN");
+            assertThat(red.favouriteColor).as(strategy.toString()).isEqualTo(Color.RED);
+            assertThat(green.favouriteColor).as(strategy.toString()).isEqualTo(Color.GREEN);
+        }
     }
 
     @Test
-    void serializationRejectsUnsupportedValuesWithTheFieldPath() {
-        assertThatThrownBy(() -> NamingStrategyClassMapper.serialize((short) 1))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Could not serialize object. Numbers of type Short are not supported, "
-                        + "please use an int, long, float, double or BigDecimal");
-        assertThatThrownBy(() -> NamingStrategyClassMapper.serialize('c'))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Could not serialize object. Characters are not supported, please use Strings");
-        assertThatThrownBy(() -> NamingStrategyClassMapper.serialize(new HashSet<>(Collections.singleton("a"))))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Could not serialize object. Serializing Collections is not supported, please use Lists instead");
-        assertThatThrownBy(() -> NamingStrategyClassMapper.serialize(new String[]{"a"}))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Could not serialize object. Serializing Arrays is not supported, please use Lists instead");
-        final Map<Object, Object> badKeys = new HashMap<>();
-        badKeys.put(1, "a");
-        assertThatThrownBy(() -> NamingStrategyClassMapper.serialize(badKeys))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Could not serialize object. Maps with non-string keys are not supported");
-        assertThatThrownBy(() -> NamingStrategyClassMapper.serialize(map("a", map("b", java.util.Arrays.asList("x", (short) 2)))))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("Numbers of type Short are not supported")
-                .hasMessageEndingWith("(found in field 'a.b.[1]')");
-    }
-
-    @Test
-    void serializationGivesUpOnObjectCycles() {
-        final List<Object> cycle = new ArrayList<>();
-        cycle.add(cycle);
-
-        assertThatThrownBy(() -> NamingStrategyClassMapper.serialize(cycle))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("Exceeded maximum depth of 500, which likely indicates there's an object cycle");
-    }
-
-    @Test
-    void serverTimestampPropertiesAreReplacedBySentinelWhenNull() {
-        final Stamped stamped = new Stamped();
-        stamped.name = "n";
-
-        final Object serialized = NamingStrategyClassMapper.serialize(stamped);
-
-        assertThat(serialized).isInstanceOf(Map.class);
-        @SuppressWarnings("unchecked")
-        final Map<String, Object> values = (Map<String, Object>) serialized;
-        assertThat(values).containsOnlyKeys("created", "name");
-        assertThat(values.get("created")).isEqualTo(FieldValue.serverTimestamp());
-        assertThat(values.get("name")).isEqualTo("n");
-
-        stamped.created = new Date(5L);
-        assertThat(((Map<?, ?>) NamingStrategyClassMapper.serialize(stamped)).get("created")).isEqualTo(new Date(5L));
-    }
-
-    @Test
-    void documentIdPropertiesAreSkippedOnSerialization() {
-        final WithDocumentId bean = new WithDocumentId();
-        bean.id = "abc";
-        bean.title = "t";
-
-        assertThat(NamingStrategyClassMapper.serialize(bean)).isEqualTo(map("title", "t"));
+    void aContextWithoutAStrategyIsRejected() {
+        assertThatThrownBy(() -> new NamingStrategyClassMapper.DeserializeContext(
+                NamingStrategyClassMapper.ErrorPath.EMPTY, null, null))
+                .isInstanceOf(NullPointerException.class)
+                .hasMessage("namingStrategy");
     }
 
     // ---- deserialization of scalars -----------------------------------------------------------------------------
@@ -699,7 +627,7 @@ class NamingStrategyClassMapperTest {
         logger.addHandler(handler);
         try {
             NamingStrategyClassMapper.convertToCustomClass(
-                    Map.of("known", "k", "evil\r\nFORGED", "x"), Plain.class, null);
+                    Map.of("known", "k", "evil\r\nFORGED", "x"), Plain.class, null, PropertyNamingStrategies.NONE);
         } finally {
             logger.removeHandler(handler);
         }
@@ -744,39 +672,38 @@ class NamingStrategyClassMapperTest {
 
     @Test
     void invalidBeanDeclarationsAreRejectedWhenTheMapperIsBuilt() {
-        assertThatThrownBy(() -> NamingStrategyClassMapper.serialize(new NoProperties()))
+        assertThatThrownBy(() -> read(map(), NoProperties.class))
                 .isInstanceOf(RuntimeException.class)
                 .hasMessage("No properties to serialize found on class " + NoProperties.class.getName());
-        assertThatThrownBy(() -> NamingStrategyClassMapper.serialize(new BadDocumentIdField()))
+        assertThatThrownBy(() -> read(map(), BadDocumentIdField.class))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Field is annotated with @DocumentId but is class java.lang.Integer instead of String or DocumentReference.");
-        assertThatThrownBy(() -> NamingStrategyClassMapper.serialize(new BadDocumentIdGetter()))
+        assertThatThrownBy(() -> read(map(), BadDocumentIdGetter.class))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Method is annotated with @DocumentId but returns class java.lang.Integer instead of String or DocumentReference.");
-        assertThatThrownBy(() -> NamingStrategyClassMapper.serialize(new BadDocumentIdSetter()))
+        assertThatThrownBy(() -> read(map(), BadDocumentIdSetter.class))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Method is annotated with @DocumentId but accepts class java.lang.Integer instead of String or DocumentReference.");
-        assertThatThrownBy(() -> NamingStrategyClassMapper.serialize(new BadStampField()))
+        assertThatThrownBy(() -> read(map(), BadStampField.class))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Field created is annotated with @ServerTimestamp but is class java.lang.String instead of Date or Timestamp.");
-        assertThatThrownBy(() -> NamingStrategyClassMapper.serialize(new BadStampGetter()))
+        assertThatThrownBy(() -> read(map(), BadStampGetter.class))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Method getCreated is annotated with @ServerTimestamp but returns class java.lang.String instead of Date or Timestamp.");
-        assertThatThrownBy(() -> NamingStrategyClassMapper.serialize(new StampedSetter()))
+        assertThatThrownBy(() -> read(map(), StampedSetter.class))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Method setWhen is annotated with @ServerTimestamp but should not be");
-        assertThatThrownBy(() -> NamingStrategyClassMapper.serialize(new CaseConflict()))
+        assertThatThrownBy(() -> read(map(), CaseConflict.class))
                 .isInstanceOf(RuntimeException.class)
                 .hasMessage("Found two getters or fields with conflicting case sensitivity for property: foo");
-        assertThatThrownBy(() -> NamingStrategyClassMapper.serialize(new SetterOverloads()))
+        assertThatThrownBy(() -> read(map(), SetterOverloads.class))
                 .isInstanceOf(RuntimeException.class)
                 .hasMessage("Class " + SetterOverloads.class.getName() + " has multiple setter overloads with name setX");
     }
 
     @Test
     void serverTimestampOnAGetterIsAccepted() {
-        assertThat(NamingStrategyClassMapper.serialize(new GoodStampGetter()))
-                .isEqualTo(map("created", FieldValue.serverTimestamp()));
+        assertThat(read(map(), GoodStampGetter.class)).isInstanceOf(GoodStampGetter.class);
     }
 
     private static void assertDeserializeFails(final Object values, final Class<?> type, final String messageFragment) {

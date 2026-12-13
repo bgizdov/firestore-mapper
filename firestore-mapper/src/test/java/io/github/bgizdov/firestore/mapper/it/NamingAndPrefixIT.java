@@ -395,27 +395,34 @@ class NamingAndPrefixIT extends EmulatorTestSupport {
     }
 
     /**
-     * The mapping of SnakeAudit is cached with SNAKE_CASE. A later factory call with another
-     * strategy does not rebuild it, so attribute-based writes must keep its names.
+     * The naming strategy belongs to the service: a service without one, created after the
+     * SNAKE_CASE service, writes the same class under the Java names, and the SNAKE_CASE service
+     * keeps writing snake-case names.
      */
     @Test
-    void snakeCaseAttributeWritesKeepTheMappingAfterTheStrategyChanges() {
-        service.create(audit("a1", "x"));
+    void snakeCaseAndPlainServicesWriteTheSameClassUnderTheirOwnNames() {
         final PersistenceService none = PersistenceServiceFactory.create(firestore);
-        final SnakeAudit changed = audit("a1", "y");
+        service.create(audit("a1", "x"));
+        none.create(audit("a2", "x"));
+        final SnakeAudit changed = audit("a2", "y");
         changed.setCreatedAt(java.time.LocalDateTime.now());
 
         none.set(changed, SnakeAudit_.displayName);
-        assertThat(rawDocument("audit/a1").get("display_name")).isEqualTo("y");
-
-        none.set(SetAttribute.<SnakeAudit, String, String>withKeys(SnakeAudit_.id, "a1")
+        none.set(SetAttribute.<SnakeAudit, String, String>withKeys(SnakeAudit_.id, "a2")
             .set(SnakeAudit_.displayName, "z"));
-        none.writeInBatch(batch -> batch.update(UpdateAttribute.<SnakeAudit, String, String>withKeys(SnakeAudit_.id, "a1")
+        none.writeInBatch(batch -> batch.update(UpdateAttribute.<SnakeAudit, String, String>withKeys(SnakeAudit_.id, "a2")
             .update(SnakeAudit_.amount, java.math.BigDecimal.ONE)));
+        service.set(SetAttribute.<SnakeAudit, String, String>withKeys(SnakeAudit_.id, "a1")
+            .set(SnakeAudit_.displayName, "s"));
 
-        final Map<String, Object> raw = assertStored("audit/a1",
-            expected("id", "a1", "display_name", "z", "amount", 1.0), "created_at", "updated_at");
-        assertThat(raw).doesNotContainKey("displayName").doesNotContainKey("updatedAt");
+        final Map<String, Object> plain = assertStored("audit/a2",
+            expected("id", "a2", "displayName", "z", "amount", 1.0), "createdAt", "updatedAt");
+        assertThat(plain).doesNotContainKey("display_name").doesNotContainKey("updated_at");
+        final Map<String, Object> snake = assertStored("audit/a1",
+            expected("id", "a1", "display_name", "s", "amount", null), "created_at", "updated_at");
+        assertThat(snake).doesNotContainKey("displayName").doesNotContainKey("updatedAt");
+        assertThat(none.findById(collection(SnakeAudit.class).withId("a2")).orElseThrow().getDisplayName()).isEqualTo("z");
+        assertThat(service.findById(collection(SnakeAudit.class).withId("a1")).orElseThrow().getDisplayName()).isEqualTo("s");
     }
 
     @Test

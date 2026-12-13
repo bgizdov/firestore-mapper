@@ -174,7 +174,7 @@ class DeepHierarchyMappingTest {
 
     @SuppressWarnings("unchecked")
     private static Map<String, Object> ser(Object o) {
-        return (Map<String, Object>) ClassMapper.serialize(o);
+        return (Map<String, Object>) ClassMapper.serialize(o, PropertyNamingStrategies.NONE);
     }
 
     @Test
@@ -194,7 +194,7 @@ class DeepHierarchyMappingTest {
     @Test
     void aThreeLevelClassRoundTripsThroughTheResolver() {
         Map<String, Object> m = ser(leaf());
-        Root back = NamingStrategyClassMapper.convertToCustomClass(m, Root.class, null);
+        Root back = NamingStrategyClassMapper.convertToCustomClass(m, Root.class, null, PropertyNamingStrategies.NONE);
         assertSame(Leaf.class, back.getClass());
         assertEquals(leaf(), back);
     }
@@ -211,7 +211,7 @@ class DeepHierarchyMappingTest {
         Map<String, Object> in = new HashMap<>();
         in.put("a", "y");
         in.put("market", "ignored");
-        Child1 back = NamingStrategyClassMapper.convertToCustomClass(in, Child1.class, null);
+        Child1 back = NamingStrategyClassMapper.convertToCustomClass(in, Child1.class, null, PropertyNamingStrategies.NONE);
         assertEquals("y", back.getA());
         assertEquals("fixed", back.getMarket());
     }

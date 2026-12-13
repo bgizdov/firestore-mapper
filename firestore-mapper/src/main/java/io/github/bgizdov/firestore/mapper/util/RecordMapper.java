@@ -2,7 +2,6 @@ package io.github.bgizdov.firestore.mapper.util;
 
 import com.google.cloud.firestore.annotation.PropertyName;
 import io.github.bgizdov.firestore.mapper.entity.EntityDeclarationException;
-import io.github.bgizdov.firestore.mapper.provider.firestore.EntityHelper;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
@@ -36,10 +35,9 @@ final class RecordMapper {
     private record RecordInfo(Class<?> type, Component[] components, Constructor<?> constructor) {
     }
 
-    /** Writes the record as a map keyed by stored component names. */
-    static Map<String, Object> serialize(final Record value) {
+    /** Writes the record as a map keyed by the component names {@code strategy} gives. */
+    static Map<String, Object> serialize(final Record value, final PropertyNamingStrategy strategy) {
         final RecordInfo info = info(value.getClass());
-        final PropertyNamingStrategy strategy = EntityHelper.INSTANCE.getPropertyNamingStrategy();
         final Map<String, Object> result = new LinkedHashMap<>();
         for (Component component : info.components()) {
             final Object componentValue;
@@ -52,7 +50,7 @@ final class RecordMapper {
             final Object stored = component.converted() != null
                     ? component.converted().toStored(componentValue)
                     : componentValue;
-            result.put(strategy.translate(component.propertyName()), ClassMapper.serialize(stored));
+            result.put(strategy.translate(component.propertyName()), ClassMapper.serialize(stored, strategy));
         }
         return result;
     }
@@ -61,7 +59,7 @@ final class RecordMapper {
     static <R> R deserialize(final Map<String, Object> stored, final Class<R> type,
                              final NamingStrategyClassMapper.DeserializeContext context) {
         final RecordInfo info = info(type);
-        final PropertyNamingStrategy strategy = EntityHelper.INSTANCE.getPropertyNamingStrategy();
+        final PropertyNamingStrategy strategy = context.namingStrategy;
         final Object[] arguments = new Object[info.components().length];
         for (int i = 0; i < arguments.length; i++) {
             final Component component = info.components()[i];

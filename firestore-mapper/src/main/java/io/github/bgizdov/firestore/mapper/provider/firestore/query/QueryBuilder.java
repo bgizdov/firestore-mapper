@@ -14,12 +14,10 @@ public final class QueryBuilder<T> extends QueryImpl<T> {
     @Getter private final String path;
     @Getter private Class<T> resultType;
     @Getter private boolean collectionGroup;
-    private final AttributeValueHelper attributeValueHelper;
 
     private QueryBuilder(final String path, final Class<T> resultType, final boolean collectionGroup) {
         this.path = path;
         this.resultType = resultType;
-        this.attributeValueHelper = new AttributeValueHelper();
         this.collectionGroup = collectionGroup;
     }
 
@@ -64,7 +62,8 @@ public final class QueryBuilder<T> extends QueryImpl<T> {
         if (Objects.isNull(attributeValues) || attributeValues.size() == 0 ) {
             throw new IllegalArgumentException("key Attriutes are required");
         }
-        final AttributeValueHelper attributeValueHelper = new AttributeValueHelper();
+        final AttributeValueHelper attributeValueHelper =
+                new AttributeValueHelper(EntityHelper.INSTANCE.getPropertyNamingStrategy());
         final T entity = attributeValueHelper.createEntity(attributeValues);
         final String documentPath = EntityHelper.INSTANCE.getDocumentPath(entity);
 

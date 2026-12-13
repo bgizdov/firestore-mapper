@@ -156,13 +156,7 @@ public class EntityHelperImpl implements EntityHelper {
     @Override
     @SuppressWarnings("unchecked")
     public <T> void setVersion(final T entity, final Timestamp version) {
-        final BeanMapper<T> beanMapper = ClassMapper.getBeanMapper((Class<T>) entity.getClass());
-        beanMapper.getVersion().ifPresent(property -> {
-            final Object value = beanMapper.getFields().get(property).getType() == Instant.class
-                    ? Instant.ofEpochSecond(version.getSeconds(), version.getNanos())
-                    : version;
-            beanMapper.setValue(entity, property, value);
-        });
+        ClassMapper.getBeanMapper((Class<T>) entity.getClass()).setVersion(entity, version);
     }
 
     private <T> StringBuilder getCollectionBuilder(final T entity) {

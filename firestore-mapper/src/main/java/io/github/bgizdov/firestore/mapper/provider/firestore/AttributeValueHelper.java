@@ -7,20 +7,25 @@ import io.github.bgizdov.firestore.mapper.metadata.MapAttributeValue;
 import io.github.bgizdov.firestore.mapper.metadata.ValuePath;
 import io.github.bgizdov.firestore.mapper.util.BeanMapper;
 import io.github.bgizdov.firestore.mapper.util.ClassMapper;
+import io.github.bgizdov.firestore.mapper.util.PropertyNamingStrategy;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 public class AttributeValueHelper {
 
     private final EntityHelper entityHelper;
+    private final PropertyNamingStrategy namingStrategy;
 
-    public AttributeValueHelper() {
+    /** A helper that writes stored names with {@code namingStrategy}, the strategy of the service it serves. */
+    public AttributeValueHelper(final PropertyNamingStrategy namingStrategy) {
         entityHelper = EntityHelper.INSTANCE;
+        this.namingStrategy = Objects.requireNonNull(namingStrategy, "namingStrategy");
     }
 
     public <T> T createEntity(final List<AttributeValue<T, ?>> attributeValues) {
@@ -76,11 +81,11 @@ public class AttributeValueHelper {
     }
 
     /**
-     * The stored name of a field, translated with the strategy the class's cached mapping was built
-     * with, so attribute-based writes always use the names {@code set(entity)} writes.
+     * The stored name of a field under this helper's strategy, the name {@code set(entity)} writes it
+     * under in the same service.
      */
     public String storedName(final Class<?> declaringClass, final String javaName) {
-        return ClassMapper.getBeanMapper(declaringClass).storedName(javaName);
+        return ClassMapper.getBeanMapper(declaringClass).storedName(javaName, namingStrategy);
     }
 
     /**
@@ -95,9 +100,9 @@ public class AttributeValueHelper {
         for (final Map.Entry<String, Object> entry : fields.entrySet()) {
             final String name = entry.getKey();
             final Object value = beanMapper.hasProperty(name)
-                    ? beanMapper.toStoredValue(name, entry.getValue())
-                    : ClassMapper.serialize(entry.getValue());
-            result.put(beanMapper.storedName(name), value);
+                    ? beanMapper.toStoredValue(name, entry.getValue(), namingStrategy)
+                    : ClassMapper.serialize(entry.getValue(), namingStrategy);
+            result.put(beanMapper.storedName(name, namingStrategy), value);
         }
         return result;
     }
@@ -134,7 +139,7 @@ public class AttributeValueHelper {
 
         for (AttributeValue<T, ?> attributeValue : attributeValues) {
             final String propertyName = attributeValue.getAttribute().getName();
-            final String storedName = beanMapper.storedName(propertyName);
+            final String storedName = beanMapper.storedName(propertyName, namingStrategy);
             if (MapAttributeValue.class.isAssignableFrom(attributeValue.getClass())
                     && ((MapAttributeValue) attributeValue).isKeyUpdate()) {
                 final MapAttributeValue mapAttributeValue = (MapAttributeValue) attributeValue;
@@ -142,11 +147,13 @@ public class AttributeValueHelper {
                     throw new IllegalArgumentException("Object keys are not supported in firebase/firestore");
                 }
                 final Map<String, Object> mapField = (Map<String, Object>) result.getOrDefault(storedName, new HashMap<>());
-                mapField.put((String) mapAttributeValue.getKey(), beanMapper.toStoredMapValue(propertyName, mapAttributeValue.getMapValue().getValue()));
+                mapField.put((String) mapAttributeValue.getKey(), beanMapper.toStoredMapValue(propertyName,
+                        mapAttributeValue.getMapValue().getValue(), namingStrategy));
                 result.put(storedName, mapField);
             } else {
                 // the same conversion BeanMapper.serialize applies
-                result.put(storedName, beanMapper.toStoredValue(propertyName, attributeValue.getAttributeValue().getValue()));
+                result.put(storedName, beanMapper.toStoredValue(propertyName,
+                        attributeValue.getAttributeValue().getValue(), namingStrategy));
             }
         }
 
@@ -169,7 +176,7 @@ public class AttributeValueHelper {
     @SuppressWarnings("unchecked")
     private void addValuePath(final Map<String, Object> objectMap, final ValuePath valuePath, final int index) {
         if (index + 1 >= valuePath.getPath().length) {
-            objectMap.put(valuePath.getPath()[index], ClassMapper.serialize(valuePath.getValue()));
+            objectMap.put(valuePath.getPath()[index], ClassMapper.serialize(valuePath.getValue(), namingStrategy));
             return;
         }
 

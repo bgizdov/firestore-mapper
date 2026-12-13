@@ -18,7 +18,6 @@ import io.github.bgizdov.firestore.mapper.entity.UpdateTime;
 import io.github.bgizdov.firestore.mapper.entity.Version;
 import com.google.cloud.Timestamp;
 import java.time.Instant;
-import io.github.bgizdov.firestore.mapper.provider.firestore.EntityHelper;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -59,7 +58,6 @@ public class BeanMapper<T> {
     private final String updateTime;
     private final String version;
     private final Map<String, IdReference> idReferences;
-    private final PropertyNamingStrategy namingStrategy;
 
     @SneakyThrows
     public BeanMapper(final Class<T> clazz) {
@@ -78,7 +76,6 @@ public class BeanMapper<T> {
         this.temporals = new HashMap<>();
         this.converters = new HashMap<>();
         this.transients = new HashSet<>();
-        this.namingStrategy = EntityHelper.INSTANCE.getPropertyNamingStrategy();
 
         Constructor<T> constructor;
         try {
@@ -259,6 +256,20 @@ public class BeanMapper<T> {
     }
 
     /**
+     * Sets the {@code @Version} property of {@code object}, if the class has one, to {@code version},
+     * converted to an {@code Instant} when the field is one.
+     */
+    public void setVersion(final T object, final Timestamp version) {
+        if (this.version == null) {
+            return;
+        }
+        final Object value = fields.get(this.version).getType() == Instant.class
+                ? Instant.ofEpochSecond(version.getSeconds(), version.getNanos())
+                : version;
+        setValue(object, this.version, value);
+    }
+
+    /**
      * Rejects the {@code @Version} property where a stored field is needed, such as a filter, an ordering
      * or an aggregation: it is never stored, so it would silently match nothing.
      *
@@ -316,7 +327,11 @@ public class BeanMapper<T> {
         }
     }
 
-    public Map<String, Object> serialize(T object) {
+    /**
+     * Writes {@code object} as a map of stored names to stored values; names and nested values use
+     * {@code namingStrategy}.
+     */
+    public Map<String, Object> serialize(final T object, final PropertyNamingStrategy namingStrategy) {
         if (!clazz.isAssignableFrom(object.getClass())) {
             throw new IllegalArgumentException(
                     "Can't serialize object of class "
@@ -352,7 +367,7 @@ public class BeanMapper<T> {
                 }
             }
 
-            Object serializedValue = toStoredValue(property, propertyValue);
+            Object serializedValue = toStoredValue(property, propertyValue, namingStrategy);
             String fieldName = namingStrategy.translate(property);
             result.put(fieldName, serializedValue);
         }
@@ -368,33 +383,34 @@ public class BeanMapper<T> {
     }
 
     /**
-     * The stored name of a property, translated with the naming strategy this mapper was built
-     * with, the same one {@link #serialize(Object)} uses.
+     * The stored name of a property under {@code namingStrategy}, the name
+     * {@link #serialize(Object, PropertyNamingStrategy)} writes it under.
      */
-    public String storedName(final String property) {
+    public String storedName(final String property, final PropertyNamingStrategy namingStrategy) {
         return namingStrategy.translate(property);
     }
 
     /**
      * Converts a property value to its stored form: the property's {@code @Convert} converter when
      * it has one (per element for a list, per value for a map), otherwise the temporal conversion,
-     * then {@link ClassMapper#serialize(Object)}.
+     * then {@link ClassMapper#serialize(Object, PropertyNamingStrategy)}.
      */
-    public Object toStoredValue(final String property, final Object value) {
+    public Object toStoredValue(final String property, final Object value, final PropertyNamingStrategy namingStrategy) {
         final ConvertedField converted = converters.get(property);
         if (converted != null) {
-            return ClassMapper.serialize(converted.toStored(value));
+            return ClassMapper.serialize(converted.toStored(value), namingStrategy);
         }
-        return ClassMapper.serialize(parseTemporalValues(property, value));
+        return ClassMapper.serialize(parseTemporalValues(property, value), namingStrategy);
     }
 
     /**
      * Converts one value of a map property (a key update such as {@code regional.de = x}); the
      * property's converter applies to the single value, other properties are only serialized.
      */
-    public Object toStoredMapValue(final String property, final Object value) {
+    public Object toStoredMapValue(final String property, final Object value,
+                                   final PropertyNamingStrategy namingStrategy) {
         final ConvertedField converted = converters.get(property);
-        return ClassMapper.serialize(converted == null ? value : converted.toStoredElement(value));
+        return ClassMapper.serialize(converted == null ? value : converted.toStoredElement(value), namingStrategy);
     }
 
     /**

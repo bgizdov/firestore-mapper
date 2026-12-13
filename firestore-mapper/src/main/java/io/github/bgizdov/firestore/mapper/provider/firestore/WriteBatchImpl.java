@@ -18,6 +18,7 @@ import io.github.bgizdov.firestore.mapper.metadata.ValuePath;
 import io.github.bgizdov.firestore.mapper.transaction.WriteBatch;
 import io.github.bgizdov.firestore.mapper.util.BeanMapper;
 import io.github.bgizdov.firestore.mapper.util.ClassMapper;
+import io.github.bgizdov.firestore.mapper.util.PropertyNamingStrategy;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -33,6 +34,7 @@ public class WriteBatchImpl implements WriteBatch {
     private final UpdateBuilder updateBuilder;
     private final EntityHelper entityHelper;
     private final AttributeValueHelper attributeValueHelper;
+    private final PropertyNamingStrategy namingStrategy;
     /** Index of the next write in the commit's results. */
     private int writeCount;
     /** Versioned entities created or set, by write index: their version is refreshed after commit. */
@@ -42,11 +44,13 @@ public class WriteBatchImpl implements WriteBatch {
     /** The exception this batch raised for an entity it could not write with its version, if any. */
     private RuntimeException rejection;
 
-    WriteBatchImpl(final Firestore firestore, final UpdateBuilder updateBuilder) {
+    WriteBatchImpl(final Firestore firestore, final UpdateBuilder updateBuilder,
+                   final PropertyNamingStrategy namingStrategy) {
         this.firestore = firestore;
         this.updateBuilder = updateBuilder;
         this.entityHelper = EntityHelperImpl.INSTANCE;
-        this.attributeValueHelper = new AttributeValueHelper();
+        this.namingStrategy = namingStrategy;
+        this.attributeValueHelper = new AttributeValueHelper(namingStrategy);
     }
 
     @Override
@@ -58,7 +62,7 @@ public class WriteBatchImpl implements WriteBatch {
         final DocumentReference document = id == null ? collectionReference.document() : collectionReference.document(id);
         final BeanMapper<T> beanMapper = ClassMapper.getBeanMapper(getBeanClass(entity));
 
-        updateBuilder.create(document, beanMapper.serialize(entity));
+        updateBuilder.create(document, beanMapper.serialize(entity, namingStrategy));
         entityHelper.setId(entity, document.getId());
         if (isVersioned(entity)) {
             versionedByWrite.put(writeCount, entity);
@@ -77,7 +81,7 @@ public class WriteBatchImpl implements WriteBatch {
             final Precondition precondition = precondition(entity, path);
             entityHelper.setUpdateTime(entity);
             try {
-                VersionSupport.update(updateBuilder, document, beanMapper.serialize(entity), precondition);
+                VersionSupport.update(updateBuilder, document, beanMapper.serialize(entity, namingStrategy), precondition);
             } catch (final IllegalStateException e) {
                 throw reject(e);
             }
@@ -85,7 +89,7 @@ public class WriteBatchImpl implements WriteBatch {
             versionedPaths.add(path);
         } else {
             entityHelper.setUpdateTime(entity);
-            updateBuilder.set(document, beanMapper.serialize(entity));
+            updateBuilder.set(document, beanMapper.serialize(entity, namingStrategy));
         }
         writeCount++;
     }

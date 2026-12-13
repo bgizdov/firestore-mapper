@@ -9,7 +9,6 @@ import io.github.bgizdov.firestore.mapper.entity.Temporal;
 import io.github.bgizdov.firestore.mapper.entity.TemporalType;
 import io.github.bgizdov.firestore.mapper.entity.Transient;
 import io.github.bgizdov.firestore.mapper.entity.UpdateTime;
-import io.github.bgizdov.firestore.mapper.provider.firestore.EntityHelper;
 import lombok.Data;
 import org.junit.jupiter.api.Test;
 
@@ -139,7 +138,7 @@ class BeanMapperTest {
         bean.setStatus(Status.RETIRED);
         bean.setName("n");
 
-        final Map<String, Object> serialized = ClassMapper.getBeanMapper(Annotated.class).serialize(bean);
+        final Map<String, Object> serialized = ClassMapper.getBeanMapper(Annotated.class).serialize(bean, PropertyNamingStrategies.NONE);
 
         final Map<String, Object> expected = new HashMap<>();
         expected.put("id", "i-1");
@@ -160,7 +159,7 @@ class BeanMapperTest {
         final Annotated bean = new Annotated();
         bean.setId("i-1");
 
-        final Map<String, Object> serialized = ClassMapper.getBeanMapper(Annotated.class).serialize(bean);
+        final Map<String, Object> serialized = ClassMapper.getBeanMapper(Annotated.class).serialize(bean, PropertyNamingStrategies.NONE);
 
         assertThat(serialized)
             .containsEntry("day", null)
@@ -173,7 +172,7 @@ class BeanMapperTest {
         @SuppressWarnings({"unchecked", "rawtypes"})
         final BeanMapper<Object> mapper = (BeanMapper) ClassMapper.getBeanMapper(Plain.class);
 
-        assertThatThrownBy(() -> mapper.serialize(new Unrelated()))
+        assertThatThrownBy(() -> mapper.serialize(new Unrelated(), PropertyNamingStrategies.NONE))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Can't serialize object of class " + Unrelated.class
                         + " with BeanMapper for class " + Plain.class);
@@ -236,16 +235,25 @@ class BeanMapperTest {
     }
 
     @Test
-    void storedNameUsesTheStrategyTheMapperWasBuiltWith() {
-        final BeanMapper<Annotated> snake;
-        try {
-            EntityHelper.INSTANCE.setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE);
-            snake = new BeanMapper<>(Annotated.class);
-        } finally {
-            EntityHelper.INSTANCE.setPropertyNamingStrategy(null);
-        }
+    void storedNamesUseTheStrategyEachCallIsGiven() {
+        final BeanMapper<Annotated> mapper = ClassMapper.getBeanMapper(Annotated.class);
 
-        assertThat(snake.storedName("localMoment")).isEqualTo("local_moment");
-        assertThat(new BeanMapper<>(Annotated.class).storedName("localMoment")).isEqualTo("localMoment");
+        assertThat(mapper.storedName("localMoment", PropertyNamingStrategies.SNAKE_CASE)).isEqualTo("local_moment");
+        assertThat(mapper.storedName("localMoment", PropertyNamingStrategies.NONE)).isEqualTo("localMoment");
+    }
+
+    @Test
+    void oneMapperSerializesUnderEitherStrategy() {
+        final BeanMapper<Annotated> mapper = ClassMapper.getBeanMapper(Annotated.class);
+        final Annotated bean = new Annotated();
+        bean.setId("i-1");
+        bean.setOtherId("o-1");
+
+        assertThat(mapper.serialize(bean, PropertyNamingStrategies.SNAKE_CASE))
+            .containsEntry("other_id", "o-1").doesNotContainKey("otherId");
+        assertThat(mapper.serialize(bean, PropertyNamingStrategies.NONE))
+            .containsEntry("otherId", "o-1").doesNotContainKey("other_id");
+        assertThat(mapper.serialize(bean, PropertyNamingStrategies.SNAKE_CASE))
+            .containsEntry("other_id", "o-1");
     }
 }

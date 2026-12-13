@@ -134,7 +134,7 @@ class TypeResolverMappingTest {
     }
 
     private static <T> T read(Map<String, Object> m, Class<T> c) {
-        return NamingStrategyClassMapper.convertToCustomClass(m, c, null);
+        return NamingStrategyClassMapper.convertToCustomClass(m, c, null, PropertyNamingStrategies.NONE);
     }
 
     // ---- tests ----

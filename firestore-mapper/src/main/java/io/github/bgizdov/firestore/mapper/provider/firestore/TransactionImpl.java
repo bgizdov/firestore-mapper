@@ -9,6 +9,7 @@ import io.github.bgizdov.firestore.mapper.provider.firestore.query.QueryBuilder;
 import io.github.bgizdov.firestore.mapper.transaction.Transaction;
 
 import io.github.bgizdov.firestore.mapper.util.ClassMapperHelper;
+import io.github.bgizdov.firestore.mapper.util.PropertyNamingStrategy;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -18,12 +19,15 @@ public class TransactionImpl extends WriteBatchImpl implements Transaction {
     private final Firestore firestore;
     private final com.google.cloud.firestore.Transaction transaction;
     private final EntityHelper entityHelper;
+    private final PropertyNamingStrategy namingStrategy;
 
-    TransactionImpl(final Firestore firestore, final com.google.cloud.firestore.Transaction transaction) {
-        super(firestore, transaction);
+    TransactionImpl(final Firestore firestore, final com.google.cloud.firestore.Transaction transaction,
+                    final PropertyNamingStrategy namingStrategy) {
+        super(firestore, transaction, namingStrategy);
         this.firestore = firestore;
         this.transaction = transaction;
         this.entityHelper = EntityHelperImpl.INSTANCE;
+        this.namingStrategy = namingStrategy;
     }
 
     @Override
@@ -36,7 +40,7 @@ public class TransactionImpl extends WriteBatchImpl implements Transaction {
                     .getDocuments()
                     .stream()
                     .map(doc -> {
-                        final T object = ClassMapperHelper.toObject(queryBuilder.getResultType(), doc);
+                        final T object = ClassMapperHelper.toObject(queryBuilder.getResultType(), doc, namingStrategy);
                         entityHelper.setId(object, doc.getId());
                         return object;
                     })
@@ -52,7 +56,7 @@ public class TransactionImpl extends WriteBatchImpl implements Transaction {
             final QueryBuilder<T> queryBuilder = (QueryBuilder<T>) query;
             final DocumentReference document = firestore.document(queryBuilder.getPath());
             final DocumentSnapshot documentSnapshot = transaction.get(document).get();
-            final T object = ClassMapperHelper.toObject(queryBuilder.getResultType(), documentSnapshot);
+            final T object = ClassMapperHelper.toObject(queryBuilder.getResultType(), documentSnapshot, namingStrategy);
             return Optional.ofNullable(object)
                     .map(e -> {
                         entityHelper.setId(e, documentSnapshot.getId());

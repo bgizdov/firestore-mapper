@@ -5,13 +5,10 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import com.google.cloud.Timestamp;
 import com.google.cloud.firestore.Blob;
 import com.google.cloud.firestore.DocumentReference;
-import com.google.cloud.firestore.FieldValue;
 import com.google.cloud.firestore.GeoPoint;
 import com.google.cloud.firestore.annotation.*;
-import com.google.firestore.v1.Value;
 import io.github.bgizdov.firestore.mapper.entity.DocumentTypeResolver;
 import io.github.bgizdov.firestore.mapper.entity.TypeResolver;
-import io.github.bgizdov.firestore.mapper.provider.firestore.EntityHelper;
 import org.apache.http.util.TextUtils;
 
 import java.lang.reflect.*;
@@ -25,12 +22,13 @@ import java.util.concurrent.ConcurrentMap;
 import java.util.logging.Logger;
 
 /**
- * Helper class to convert to/from custom POJO classes and plain Java types.
+ * Reads plain Java types (as Firestore returns them) into custom POJO classes; writing is done by
+ * {@link ClassMapper}.
  * <p>
  * This class is extended copy of Google's class mapper, with support for dynamic sub types
- * using JsonSubType annotation.
+ * using JsonSubType annotation. Stored names are matched with the naming strategy the
+ * {@link DeserializeContext} carries, so services with different strategies read independently.
  * <p>
- * TODO add naming strategy support
  * TODO create custom annotation
  * TODO combine with util.BeanMapper
  */
@@ -43,11 +41,10 @@ public class NamingStrategyClassMapper {
             LOGGER = Logger.getLogger(NamingStrategyClassMapper.class.getName());
 
     /**
-     * Maximum depth before we give up and assume it's a recursive object graph.
+     * Read mappers by naming strategy (by identity: strategies have no equality) and class. A mapper
+     * keys its properties by stored names, so each strategy needs its own.
      */
-    private static final int MAX_DEPTH = 500;
-
-    private static final ConcurrentMap<Class<?>, BeanMapper<?>>
+    private static final ConcurrentMap<PropertyNamingStrategy, ConcurrentMap<Class<?>, BeanMapper<?>>>
             mappers = new ConcurrentHashMap<>();
 
     private static final ConcurrentMap<Class<?>, DocumentTypeResolver>
@@ -64,120 +61,19 @@ public class NamingStrategyClassMapper {
     }
 
     /**
-     * Converts a Java representation of JSON data to standard library Java data types: Map, Array,
-     * String, Double, Integer and Boolean. POJOs are converted to Java Maps.
-     *
-     * @param object The representation of the JSON data
-     * @return JSON representation containing only standard library Java types
-     */
-    static Object convertToPlainJavaTypes(Object object) {
-        return serialize(object);
-    }
-
-    public static Map<String, Object> convertToPlainJavaTypes(Map<?, Object> update) {
-        Object converted = serialize(update);
-        hardAssert(converted instanceof Map);
-        @SuppressWarnings("unchecked")
-        Map<String, Object> convertedMap = (Map<String, Object>) converted;
-        return convertedMap;
-    }
-
-    /**
      * Converts a standard library Java representation of JSON data to an object of the provided
      * class.
      *
      * @param object The representation of the JSON data
      * @param clazz  The class of the object to convert to
      * @param docRef The value to set to {@link DocumentId} annotated fields in the custom class.
+     * @param namingStrategy The naming strategy the stored names were written with.
      * @return The POJO object.
      */
-    static <T> T convertToCustomClass(Object object, Class<T> clazz, DocumentReference docRef) {
+    static <T> T convertToCustomClass(Object object, Class<T> clazz, DocumentReference docRef,
+                                      PropertyNamingStrategy namingStrategy) {
         return deserializeToClass(object, clazz, new NamingStrategyClassMapper.DeserializeContext(
-                NamingStrategyClassMapper.ErrorPath.EMPTY, docRef));
-    }
-
-    static <T> Object serialize(T o) {
-        return serialize(o, NamingStrategyClassMapper.ErrorPath.EMPTY);
-    }
-
-    @SuppressWarnings("unchecked")
-    private static <T> Object serialize(T o, NamingStrategyClassMapper.ErrorPath path) {
-        if (path.getLength() > MAX_DEPTH) {
-            throw serializeError(
-                    path,
-                    "Exceeded maximum depth of "
-                            + MAX_DEPTH
-                            + ", which likely indicates there's an object cycle");
-        }
-        if (o == null) {
-            return null;
-        } else if (o instanceof Number) {
-            if (o instanceof Long || o instanceof Integer || o instanceof Double || o instanceof Float) {
-                return o;
-            } else if (o instanceof BigDecimal) {
-                return String.valueOf(o);
-            } else {
-                throw serializeError(
-                        path,
-                        String.format(
-                                "Numbers of type %s are not supported, please use an int, long, float, double or BigDecimal",
-                                o.getClass().getSimpleName()));
-            }
-        } else if (o instanceof String) {
-            return o;
-        } else if (o instanceof Boolean) {
-            return o;
-        } else if (o instanceof Character) {
-            throw serializeError(path, "Characters are not supported, please use Strings");
-        } else if (o instanceof Map) {
-            Map<String, Object> result = new HashMap<>();
-            for (Map.Entry<Object, Object> entry : ((Map<Object, Object>) o).entrySet()) {
-                Object key = entry.getKey();
-                if (key instanceof String) {
-                    String keyString = (String) key;
-                    result.put(keyString, serialize(entry.getValue(), path.child(keyString)));
-                } else {
-                    throw serializeError(path, "Maps with non-string keys are not supported");
-                }
-            }
-            return result;
-        } else if (o instanceof Collection) {
-            if (o instanceof List) {
-                List<Object> list = (List<Object>) o;
-                List<Object> result = new ArrayList<>(list.size());
-                for (int i = 0; i < list.size(); i++) {
-                    result.add(serialize(list.get(i), path.child("[" + i + "]")));
-                }
-                return result;
-            } else {
-                throw serializeError(
-                        path, "Serializing Collections is not supported, please use Lists instead");
-            }
-        } else if (o.getClass().isArray()) {
-            throw serializeError(path, "Serializing Arrays is not supported, please use Lists instead");
-        } else if (o instanceof Enum) {
-            String enumName = ((Enum<?>) o).name();
-            try {
-                Field enumField = o.getClass().getField(enumName);
-                return NamingStrategyClassMapper.BeanMapper.propertyName(enumField);
-            } catch (NoSuchFieldException ex) {
-                return enumName;
-            }
-        } else if (o instanceof Instant) {
-            return ConverterRegistry.toStoredBuiltIn(o);
-        } else if (o instanceof Date
-                || o instanceof Timestamp
-                || o instanceof GeoPoint
-                || o instanceof Blob
-                || o instanceof DocumentReference
-                || o instanceof FieldValue
-                || o instanceof Value) {
-            return o;
-        } else {
-            Class<T> clazz = (Class<T>) o.getClass();
-            NamingStrategyClassMapper.BeanMapper<T> mapper = loadOrCreateBeanMapperForClass(clazz);
-            return mapper.serialize(o, path);
-        }
+                NamingStrategyClassMapper.ErrorPath.EMPTY, docRef, namingStrategy));
     }
 
     @SuppressWarnings({"unchecked", "TypeParameterUnusedInFormals"})
@@ -344,7 +240,7 @@ public class NamingStrategyClassMapper {
             Map<String, Object> map = expectMap(o, context);
             NamingStrategyClassMapper.BeanMapper<T>
                     mapper =
-                    (NamingStrategyClassMapper.BeanMapper<T>) loadOrCreateBeanMapperForClass(rawType);
+                    (NamingStrategyClassMapper.BeanMapper<T>) loadOrCreateBeanMapperForClass(rawType, context.namingStrategy);
             HashMap<TypeVariable<Class<T>>, Type> typeMapping = new HashMap<>();
             TypeVariable<Class<T>>[] typeVariables = mapper.clazz.getTypeParameters();
             Type[] types = type.getActualTypeArguments();
@@ -394,7 +290,8 @@ public class NamingStrategyClassMapper {
             Field[] enumFields = clazz.getFields();
             for (Field field : enumFields) {
                 if (field.isEnumConstant()) {
-                    String propertyName = NamingStrategyClassMapper.BeanMapper.propertyName(field);
+                    String propertyName = NamingStrategyClassMapper.BeanMapper.propertyName(
+                            field, context.namingStrategy);
                     if (value.equals(propertyName)) {
                         value = field.getName();
                         break;
@@ -419,18 +316,12 @@ public class NamingStrategyClassMapper {
         }
     }
 
+    @SuppressWarnings("unchecked")
     private static <T> NamingStrategyClassMapper.BeanMapper<T> loadOrCreateBeanMapperForClass(
-            Class<T> clazz) {
-        @SuppressWarnings("unchecked")
-        NamingStrategyClassMapper.BeanMapper<T>
-                mapper = (NamingStrategyClassMapper.BeanMapper<T>) mappers.get(clazz);
-        if (mapper == null) {
-            mapper = new NamingStrategyClassMapper.BeanMapper<>(clazz);
-            // Inserting without checking is fine because mappers are "pure" and it's okay
-            // if we create and use multiple by different threads temporarily
-            mappers.put(clazz, mapper);
-        }
-        return mapper;
+            Class<T> clazz, PropertyNamingStrategy namingStrategy) {
+        return (NamingStrategyClassMapper.BeanMapper<T>) mappers
+                .computeIfAbsent(namingStrategy, strategy -> new ConcurrentHashMap<>())
+                .computeIfAbsent(clazz, type -> new NamingStrategyClassMapper.BeanMapper<>(type, namingStrategy));
     }
 
     @SuppressWarnings("unchecked")
@@ -667,7 +558,7 @@ public class NamingStrategyClassMapper {
 
     private static <T> T convertBean(Object o, Class<T> clazz,
                                      NamingStrategyClassMapper.DeserializeContext context) {
-        NamingStrategyClassMapper.BeanMapper<T> mapper = loadOrCreateBeanMapperForClass(clazz);
+        NamingStrategyClassMapper.BeanMapper<T> mapper = loadOrCreateBeanMapperForClass(clazz, context.namingStrategy);
         if (o instanceof Map) {
             return mapper.deserialize(expectMap(o, context), context);
         } else {
@@ -675,15 +566,6 @@ public class NamingStrategyClassMapper {
                     context.errorPath,
                     "Can't convert object of type " + o.getClass().getName() + " to type " + clazz.getName());
         }
-    }
-
-    private static IllegalArgumentException serializeError(
-            NamingStrategyClassMapper.ErrorPath path, String reason) {
-        reason = "Could not serialize object. " + reason;
-        if (path.getLength() > 0) {
-            reason = reason + " (found in field '" + path.toString() + "')";
-        }
-        return new IllegalArgumentException(reason);
     }
 
     static RuntimeException deserializeError(
@@ -702,9 +584,11 @@ public class NamingStrategyClassMapper {
         return new RuntimeException(reason);
     }
 
-    // Helper class to convert from maps to custom objects (Beans), and vice versa.
+    // Helper class to convert from maps to custom objects (Beans).
     private static class BeanMapper<T> {
         private final Class<T> clazz;
+        // The strategy the stored names were written with; properties are keyed by stored names.
+        private final PropertyNamingStrategy namingStrategy;
         private final Constructor<T> constructor;
         // Whether to throw exception if there are properties we don't know how to set to
         // custom object fields/setters during deserialization.
@@ -724,19 +608,16 @@ public class NamingStrategyClassMapper {
         private final Map<String, Method> setters;
         private final Map<String, Field> fields;
 
-        // A set of property names that were annotated with @ServerTimestamp.
-        private final HashSet<String> serverTimestamps;
-
         // A set of property names that were annotated with @DocumentId. These properties will be
-        // populated with document ID values during deserialization, and be skipped during
-        // serialization.
+        // populated with document ID values during deserialization.
         private final HashSet<String> documentIdPropertyNames;
 
         // Converted fields by "<class>.<java field name>"
         private final ConcurrentMap<String, Optional<ConvertedField>> convertedFields = new ConcurrentHashMap<>();
 
-        BeanMapper(Class<T> clazz) {
+        BeanMapper(Class<T> clazz, PropertyNamingStrategy namingStrategy) {
             this.clazz = clazz;
+            this.namingStrategy = namingStrategy;
             throwOnUnknownProperties = clazz.isAnnotationPresent(ThrowOnExtraProperties.class);
             warnOnUnknownProperties = !clazz.isAnnotationPresent(IgnoreExtraProperties.class);
             properties = new HashMap<>();
@@ -745,7 +626,6 @@ public class NamingStrategyClassMapper {
             getters = new HashMap<>();
             fields = new HashMap<>();
 
-            serverTimestamps = new HashSet<>();
             documentIdPropertyNames = new HashSet<>();
 
             Constructor<T> constructor;
@@ -934,14 +814,13 @@ public class NamingStrategyClassMapper {
                                 + "sure these constructors are not stripped");
             }
 
-            PropertyNamingStrategy namingStrategy = EntityHelper.INSTANCE.getPropertyNamingStrategy();
             T instance = getInstance(values);
 
             final String versionProperty = VersionField.nameOf(instance.getClass()).orElse(null);
             HashSet<String> deserialzedProperties = new HashSet<>();
             for (Map.Entry<String, Object> entry : values.entrySet()) {
                 String rawPropertyName = entry.getKey();
-                String propertyName = EntityHelper.INSTANCE.getPropertyNamingStrategy().translate(rawPropertyName);
+                String propertyName = namingStrategy.translate(rawPropertyName);
                 NamingStrategyClassMapper.ErrorPath childPath = context.errorPath.child(propertyName);
                 if (propertyName.equals(versionProperty)) {
                     // the version is the document's update time, never a stored field: ignore old data
@@ -1160,55 +1039,6 @@ public class NamingStrategyClassMapper {
             }
         }
 
-        Map<String, Object> serialize(T object, NamingStrategyClassMapper.ErrorPath path) {
-            if (!clazz.isAssignableFrom(object.getClass())) {
-                throw new IllegalArgumentException(
-                        "Can't serialize object of class "
-                                + object.getClass()
-                                + " with BeanMapper for class "
-                                + clazz);
-            }
-            Map<String, Object> result = new HashMap<>();
-            for (String property : properties.values()) {
-                // Skip @DocumentId annotated properties;
-                if (documentIdPropertyNames.contains(property)) {
-                    continue;
-                }
-
-                Object propertyValue;
-                if (getters.containsKey(property)) {
-                    Method getter = getters.get(property);
-                    try {
-                        propertyValue = getter.invoke(object);
-                    } catch (IllegalAccessException | InvocationTargetException e) {
-                        throw new RuntimeException(e);
-                    }
-                } else {
-                    // Must be a field
-                    Field field = fields.get(property);
-                    if (field == null) {
-                        throw new IllegalStateException("Bean property without field or getter: " + property);
-                    }
-                    try {
-                        propertyValue = field.get(object);
-                    } catch (IllegalAccessException e) {
-                        throw new RuntimeException(e);
-                    }
-                }
-
-                Object serializedValue;
-                if (serverTimestamps.contains(property) && propertyValue == null) {
-                    // Replace null ServerTimestamp-annotated fields with the sentinel.
-                    serializedValue = FieldValue.serverTimestamp();
-                } else {
-                    serializedValue =
-                            NamingStrategyClassMapper.serialize(propertyValue, path.child(property));
-                }
-                result.put(property, serializedValue);
-            }
-            return result;
-        }
-
         private void applyFieldAnnotations(Field field) {
             if (field.isAnnotationPresent(ServerTimestamp.class)) {
                 Class<?> fieldType = field.getType();
@@ -1220,7 +1050,6 @@ public class NamingStrategyClassMapper {
                                     + fieldType
                                     + " instead of Date or Timestamp.");
                 }
-                serverTimestamps.add(propertyName(field));
             }
 
             if (field.isAnnotationPresent(DocumentId.class)) {
@@ -1241,7 +1070,6 @@ public class NamingStrategyClassMapper {
                                     + returnType
                                     + " instead of Date or Timestamp.");
                 }
-                serverTimestamps.add(propertyName(method));
             }
 
             // Even though the value will be skipped, we still check for type matching for consistency.
@@ -1383,16 +1211,20 @@ public class NamingStrategyClassMapper {
                     && baseParameterTypes[0].equals(overrideParameterTypes[0]);
         }
 
-        private static String propertyName(Field field) {
-            String annotatedName = annotatedName(field);
-            String rawName = annotatedName != null ? annotatedName : field.getName();
-            return EntityHelper.INSTANCE.getPropertyNamingStrategy().translate(rawName);
+        private String propertyName(Field field) {
+            return propertyName(field, namingStrategy);
         }
 
-        private static String propertyName(Method method) {
+        private String propertyName(Method method) {
             String annotatedName = annotatedName(method);
             String rawName = annotatedName != null ? annotatedName : serializedName(method.getName());
-            return EntityHelper.INSTANCE.getPropertyNamingStrategy().translate(rawName);
+            return namingStrategy.translate(rawName);
+        }
+
+        private static String propertyName(Field field, PropertyNamingStrategy namingStrategy) {
+            String annotatedName = annotatedName(field);
+            String rawName = annotatedName != null ? annotatedName : field.getName();
+            return namingStrategy.translate(rawName);
         }
 
         private static String annotatedName(AccessibleObject obj) {
@@ -1482,14 +1314,21 @@ public class NamingStrategyClassMapper {
          */
         final DocumentReference documentRef;
 
-        DeserializeContext(NamingStrategyClassMapper.ErrorPath path, DocumentReference docRef) {
+        /**
+         * The naming strategy of the service that reads: stored names are matched with it.
+         */
+        final PropertyNamingStrategy namingStrategy;
+
+        DeserializeContext(NamingStrategyClassMapper.ErrorPath path, DocumentReference docRef,
+                           PropertyNamingStrategy namingStrategy) {
             errorPath = path;
             documentRef = docRef;
+            this.namingStrategy = Objects.requireNonNull(namingStrategy, "namingStrategy");
         }
 
         NamingStrategyClassMapper.DeserializeContext newInstanceWithErrorPath(
                 NamingStrategyClassMapper.ErrorPath newPath) {
-            return new NamingStrategyClassMapper.DeserializeContext(newPath, documentRef);
+            return new NamingStrategyClassMapper.DeserializeContext(newPath, documentRef, namingStrategy);
         }
     }
 }
