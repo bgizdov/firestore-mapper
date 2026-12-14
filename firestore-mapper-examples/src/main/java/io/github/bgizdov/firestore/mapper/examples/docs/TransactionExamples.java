@@ -9,9 +9,11 @@ import io.github.bgizdov.firestore.mapper.examples.entity.Employee;
 import io.github.bgizdov.firestore.mapper.examples.entity.Employee_;
 import io.github.bgizdov.firestore.mapper.examples.entity.Person;
 import io.github.bgizdov.firestore.mapper.examples.entity.Person_;
+import io.github.bgizdov.firestore.mapper.metadata.AttributeValue;
 import io.github.bgizdov.firestore.mapper.metadata.RemoveAttribute;
 import io.github.bgizdov.firestore.mapper.metadata.SetAttribute;
 import io.github.bgizdov.firestore.mapper.metadata.UpdateAttribute;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 
@@ -52,6 +54,8 @@ public class TransactionExamples {
             tx.update(UpdateAttribute.<Person, String, String>withKeys(Person_.personId, "p1")
                 .update(Person_.age, 51));
             tx.update("person/p1", "name", "Grace");
+            tx.update(Arrays.asList(AttributeValue.of(Employee_.personId, "p1"),
+                AttributeValue.of(Employee_.employeeId, "e1")), "salary", 1600);
             tx.remove(RemoveAttribute.<Person, String, String>withKeys(Person_.personId, "p3")
                 .remove(Person_.age));
 
@@ -97,9 +101,26 @@ public class TransactionExamples {
             batch.delete(old);
 
             batch.update("person/p1", "age", 1);
+            batch.update(Arrays.asList(AttributeValue.of(Employee_.personId, "p1"),
+                AttributeValue.of(Employee_.employeeId, "e1")), "salary", 1600);
         });
         // end::batch[]
         return results;
+    }
+
+    public void batchSetAndOverwrite(final PersistenceService service) {
+        // tag::batch-set-overwrite[]
+        service.writeInBatch(batch -> {
+            final Person grace = new Person();
+            grace.setPersonId("p1");
+            grace.setName("Grace");
+            batch.set(grace);          // merged into the stored document
+            final Person ada = new Person();
+            ada.setPersonId("p2");
+            ada.setName("Ada");
+            batch.setOverwrite(ada);   // replaces the stored document
+        });
+        // end::batch-set-overwrite[]
     }
 
     public List<WriteResult> batchByAttribute(final PersistenceService service) {

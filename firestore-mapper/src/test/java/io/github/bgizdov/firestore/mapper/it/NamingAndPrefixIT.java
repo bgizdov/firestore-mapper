@@ -1,28 +1,41 @@
 package io.github.bgizdov.firestore.mapper.it;
 
 import static io.github.bgizdov.firestore.mapper.provider.firestore.query.QueryBuilder.collection;
+import static io.github.bgizdov.firestore.mapper.provider.firestore.query.QueryBuilder.collectionGroup;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.google.cloud.Timestamp;
 import com.google.cloud.firestore.Firestore;
 import io.github.bgizdov.firestore.mapper.PersistenceService;
+import io.github.bgizdov.firestore.mapper.exception.PersistenceException;
 import io.github.bgizdov.firestore.mapper.it.entity.LiteralParentEmployee;
 import io.github.bgizdov.firestore.mapper.it.entity.PrefixedEmployee;
+import io.github.bgizdov.firestore.mapper.it.entity.Product;
+import io.github.bgizdov.firestore.mapper.it.entity.Product_;
 import io.github.bgizdov.firestore.mapper.it.entity.PrefixedPerson;
+import io.github.bgizdov.firestore.mapper.it.entity.PrefixedEmployee_;
 import io.github.bgizdov.firestore.mapper.it.entity.PrefixedPerson_;
+import io.github.bgizdov.firestore.mapper.it.entity.PrefixedTimesheet;
+import io.github.bgizdov.firestore.mapper.it.entity.PrefixedTimesheet_;
 import io.github.bgizdov.firestore.mapper.it.entity.SnakeAudit;
 import io.github.bgizdov.firestore.mapper.it.entity.SnakeAudit_;
+import io.github.bgizdov.firestore.mapper.metadata.AttributeValue;
 import io.github.bgizdov.firestore.mapper.metadata.RemoveAttribute;
 import io.github.bgizdov.firestore.mapper.metadata.SetAttribute;
 import io.github.bgizdov.firestore.mapper.metadata.UpdateAttribute;
+import io.github.bgizdov.firestore.mapper.provider.firestore.PersistenceConfig;
 import io.github.bgizdov.firestore.mapper.provider.firestore.PersistenceServiceFactory;
+import io.github.bgizdov.firestore.mapper.provider.firestore.query.QueryBuilder;
 import io.github.bgizdov.firestore.mapper.util.PropertyNamingStrategies;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
 
+import java.time.Instant;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -36,27 +49,17 @@ import java.util.Set;
  */
 class NamingAndPrefixIT extends EmulatorTestSupport {
 
-    private static final String PKG = "io.github.bgizdov.firestore.mapper.it.entity";
-
     @Override
     protected PersistenceService createService(final Firestore firestore) {
-        return PersistenceServiceFactory.create(firestore, PropertyNamingStrategies.SNAKE_CASE, PKG);
+        return PersistenceServiceFactory.create(firestore, PersistenceConfig.builder().namingStrategy(PropertyNamingStrategies.SNAKE_CASE).build());
     }
 
     @BeforeEach
     void useSnakeCaseWithPrefixForPrefixTests(final TestInfo info) {
         if (info.getTestMethod().get().getName().startsWith("collectionPrefix")) {
-            service = PersistenceServiceFactory.create(firestore, "fu_", PropertyNamingStrategies.SNAKE_CASE, PKG);
+            service = PersistenceServiceFactory.create(firestore,
+                PersistenceConfig.builder().collectionPrefix("fu_").namingStrategy(PropertyNamingStrategies.SNAKE_CASE).build());
         }
-    }
-
-    /**
-     * The naming strategy and the prefix live in a process-wide singleton and the bean mappers are cached per
-     * class, so this class uses its own fixture classes and puts the defaults back afterwards.
-     */
-    @AfterEach
-    void restoreDefaults() {
-        PersistenceServiceFactory.create(firestore, "", PropertyNamingStrategies.NONE, PKG);
     }
 
     private SnakeAudit audit(final String id, final String displayName) {
@@ -143,10 +146,10 @@ class NamingAndPrefixIT extends EmulatorTestSupport {
         e.setSalary(10);
         service.create(e);
 
-        // only the sub-collection segment is prefixed; the parent segment keeps its unprefixed name
-        assertStored("person/p1/fu_employee/e1", expected("employee_id", "e1", "person_id", "p1",
+        // every segment named by a class is prefixed, so the child sits under the prefixed parent
+        assertStored("fu_person/p1/fu_employee/e1", expected("employee_id", "e1", "person_id", "p1",
             "joining_date", null, "salary", 10L, "phone_numbers", null), "modified_date");
-        assertThat(rawDocument("fu_person/p1/fu_employee/e1")).isNull();
+        assertThat(rawDocument("person/p1/fu_employee/e1")).isNull();
         assertThat(rawDocument("person/p1/employee/e1")).isNull();
         assertThat(rawDocument("fu_person/p1/employee/e1")).isNull();
 
@@ -155,10 +158,193 @@ class NamingAndPrefixIT extends EmulatorTestSupport {
         final List<PrefixedEmployee> all = service.find(collection(PrefixedPerson.class).withId("p1")
             .subCollection(PrefixedEmployee.class));
 
-        // reads now use the same path the write stored the entity under
+        // reads use the same path the write stored the entity under
         assertThat(byId).isPresent();
         assertThat(byId.get().getSalary()).isEqualTo(10);
         assertThat(all).hasSize(1);
+    }
+
+    private PrefixedEmployee employee(final String personId, final String employeeId) {
+        final PrefixedEmployee e = new PrefixedEmployee();
+        e.setPersonId(personId);
+        e.setEmployeeId(employeeId);
+        e.setSalary(10);
+        return e;
+    }
+
+    private List<AttributeValue<PrefixedEmployee, ?>> employeeKeys(final String personId, final String employeeId) {
+        return Arrays.asList(AttributeValue.of(PrefixedEmployee_.personId, personId),
+            AttributeValue.of(PrefixedEmployee_.employeeId, employeeId));
+    }
+
+    @Test
+    void collectionPrefixOnThreeLevelChain() {
+        final PrefixedTimesheet t = new PrefixedTimesheet();
+        t.setPersonId("p1");
+        t.setEmployeeId("e1");
+        t.setTimesheetId("t1");
+        t.setHours(8);
+        service.create(t);
+
+        // every class-named ancestor carries the prefix, so the chain sits under the real parents
+        assertStored("fu_person/p1/fu_employee/e1/fu_timesheet/t1",
+            expected("timesheet_id", "t1", "employee_id", "e1", "person_id", "p1", "hours", 8L));
+        assertThat(rawDocument("person/p1/employee/e1/fu_timesheet/t1")).isNull();
+        assertThat(rawDocument("person/p1/fu_employee/e1/fu_timesheet/t1")).isNull();
+
+        final List<PrefixedTimesheet> chained = service.find(collection(PrefixedPerson.class).withId("p1")
+            .subCollection(PrefixedEmployee.class).withId("e1").subCollection(PrefixedTimesheet.class));
+        final Optional<PrefixedTimesheet> byKeys = service.findById(QueryBuilder.withKeys(Arrays.asList(
+            AttributeValue.of(PrefixedTimesheet_.personId, "p1"), AttributeValue.of(PrefixedTimesheet_.employeeId, "e1"),
+            AttributeValue.of(PrefixedTimesheet_.timesheetId, "t1"))));
+        final List<PrefixedTimesheet> group = service.find(collectionGroup(PrefixedTimesheet.class));
+
+        assertThat(chained).hasSize(1);
+        assertThat(byKeys).isPresent();
+        assertThat(byKeys.get().getHours()).isEqualTo(8);
+        assertThat(group).hasSize(1);
+
+        service.delete(t);
+        assertThat(rawDocument("fu_person/p1/fu_employee/e1/fu_timesheet/t1")).isNull();
+    }
+
+    @Test
+    void collectionPrefixBatchAndTransactionWriteChildUnderThePrefixedParent() {
+        service.writeInBatch(batch -> batch.create(employee("p1", "e1")));
+        service.runTransaction(tx -> tx.create(employee("p1", "e2")));
+
+        assertThat(rawDocument("fu_person/p1/fu_employee/e1")).isNotNull();
+        assertThat(rawDocument("fu_person/p1/fu_employee/e2")).isNotNull();
+        assertThat(rawDocument("person/p1/fu_employee/e1")).isNull();
+        assertThat(rawDocument("person/p1/fu_employee/e2")).isNull();
+    }
+
+    @Test
+    void collectionPrefixWithKeysFindsTheChild() {
+        service.create(employee("p1", "e1"));
+
+        final Optional<PrefixedEmployee> byKeys = service.findById(QueryBuilder.withKeys(employeeKeys("p1", "e1")));
+
+        assertThat(byKeys).isPresent();
+        assertThat(byKeys.get().getSalary()).isEqualTo(10);
+        assertThat(QueryBuilder.withKeys(employeeKeys("p1", "e1"))
+            .resolvePath(PersistenceConfig.builder().collectionPrefix("fu_").build()))
+            .isEqualTo("fu_person/p1/fu_employee/e1");
+    }
+
+    @Test
+    void collectionPrefixUpdateFieldsByKeysSingleField() {
+        service.create(employee("p1", "e1"));
+
+        service.updateFields(employeeKeys("p1", "e1"), "salary", 20);
+
+        assertThat(rawDocument("fu_person/p1/fu_employee/e1").get("salary")).isEqualTo(20L);
+        assertThat(rawDocument("person/p1/fu_employee/e1")).isNull();
+    }
+
+    @Test
+    void collectionPrefixUpdateFieldsByKeysTranslatesNames() {
+        service.create(employee("p1", "e1"));
+        final Map<String, Object> fields = new HashMap<>();
+        fields.put("salary", 30);
+        fields.put("phoneNumbers", Collections.singletonMap("home", "1"));
+
+        service.updateFields(employeeKeys("p1", "e1"), fields);
+
+        final Map<String, Object> raw = rawDocument("fu_person/p1/fu_employee/e1");
+        assertThat(raw.get("salary")).isEqualTo(30L);
+        assertThat(raw.get("phone_numbers")).isEqualTo(Collections.singletonMap("home", "1"));
+        assertThat(raw).doesNotContainKey("phoneNumbers");
+    }
+
+    @Test
+    void collectionPrefixUpdateFieldsByKeysFailsWhenTheDocumentIsAbsent() {
+        assertThatThrownBy(() -> service.updateFields(employeeKeys("p1", "missing"), "salary", 1))
+            .isExactlyInstanceOf(PersistenceException.class);
+        assertThat(rawDocument("fu_person/p1/fu_employee/missing")).isNull();
+    }
+
+    @Test
+    void collectionPrefixUpdateFieldsByKeysStoresADateAsATimestamp() {
+        service.create(employee("p1", "e1"));
+        final Date joined = new Date(1_700_000_000_000L);
+
+        service.updateFields(employeeKeys("p1", "e1"), "joiningDate", joined);
+
+        final Map<String, Object> raw = rawDocument("fu_person/p1/fu_employee/e1");
+        assertThat(raw.get("joining_date")).isEqualTo(Timestamp.of(joined));
+        assertThat(raw).doesNotContainKey("joiningDate");
+    }
+
+    @Test
+    void updateFieldsByKeysStoresAnInstantAsATimestamp() {
+        final Product product = new Product();
+        product.setId("pr1");
+        service.create(product);
+        final Instant released = Instant.parse("2024-03-01T10:15:30Z");
+
+        service.updateFields(List.of(AttributeValue.of(Product_.id, "pr1")), "releasedAt", released);
+
+        assertThat(rawDocument("product/pr1").get("released_at")).isEqualTo(Timestamp.ofTimeSecondsAndNanos(
+            released.getEpochSecond(), released.getNano()));
+    }
+
+    @Test
+    void collectionPrefixUpdateFieldsByKeysFailsWithAMissingIdOrParentKey() {
+        service.create(employee("p1", "e1"));
+
+        assertThatThrownBy(() -> service.updateFields(
+            List.of(AttributeValue.of(PrefixedEmployee_.personId, "p1")), "salary", 1))
+            .isExactlyInstanceOf(PersistenceException.class);
+        assertThatThrownBy(() -> service.updateFields(
+            List.of(AttributeValue.of(PrefixedEmployee_.employeeId, "e1")), "salary", 1))
+            .isExactlyInstanceOf(PersistenceException.class);
+        assertThat(rawDocument("fu_person/p1/fu_employee/e1").get("salary")).isEqualTo(10L);
+    }
+
+    @Test
+    void updateFieldsByKeysRejectsANameThatIsNotAStoredProperty() {
+        service.create(audit("a1", "x"));
+
+        assertThatThrownBy(() -> service.updateFields(
+            List.of(AttributeValue.of(SnakeAudit_.id, "a1")), "displayNam", "y"))
+            .isExactlyInstanceOf(IllegalArgumentException.class).hasMessageContaining("displayNam");
+    }
+
+    @Test
+    void aGeneratedIdIsStoredUnderTheTranslatedKeyOnly() {
+        final PrefixedPerson created = new PrefixedPerson();
+        created.setName("Generated");
+
+        service.create(created);
+
+        assertThat(created.getPersonId()).isNotBlank();
+        final Map<String, Object> raw = rawDocument("person/" + created.getPersonId());
+        assertThat(raw).containsEntry("person_id", created.getPersonId()).doesNotContainKey("personId");
+    }
+
+    @Test
+    void collectionPrefixUpdateFieldsByPathStaysLiteral() {
+        service.create(employee("p1", "e1"));
+
+        service.updateFields("fu_person/p1/fu_employee/e1", "salary", 40);
+
+        assertThat(rawDocument("fu_person/p1/fu_employee/e1").get("salary")).isEqualTo(40L);
+    }
+
+    @Test
+    void collectionPrefixBatchAndTransactionUpdateByKeys() {
+        service.create(employee("p1", "e1"));
+        service.create(employee("p1", "e2"));
+
+        service.writeInBatch(batch -> batch.update(employeeKeys("p1", "e1"), "salary", 50));
+        service.runTransaction(tx -> {
+            tx.update(employeeKeys("p1", "e2"), "salary", 60);
+            return null;
+        });
+
+        assertThat(rawDocument("fu_person/p1/fu_employee/e1").get("salary")).isEqualTo(50L);
+        assertThat(rawDocument("fu_person/p1/fu_employee/e2").get("salary")).isEqualTo(60L);
     }
 
     @Test
@@ -264,27 +450,34 @@ class NamingAndPrefixIT extends EmulatorTestSupport {
     }
 
     /**
-     * The mapping of SnakeAudit is cached with SNAKE_CASE. A later factory call with another
-     * strategy does not rebuild it, so attribute-based writes must keep its names.
+     * The naming strategy belongs to the service: a service without one, created after the
+     * SNAKE_CASE service, writes the same class under the Java names, and the SNAKE_CASE service
+     * keeps writing snake-case names.
      */
     @Test
-    void snakeCaseAttributeWritesKeepTheMappingAfterTheStrategyChanges() {
+    void snakeCaseAndPlainServicesWriteTheSameClassUnderTheirOwnNames() {
+        final PersistenceService none = PersistenceServiceFactory.create(firestore);
         service.create(audit("a1", "x"));
-        final PersistenceService none = PersistenceServiceFactory.create(firestore, "", PropertyNamingStrategies.NONE, PKG);
-        final SnakeAudit changed = audit("a1", "y");
+        none.create(audit("a2", "x"));
+        final SnakeAudit changed = audit("a2", "y");
         changed.setCreatedAt(java.time.LocalDateTime.now());
 
         none.set(changed, SnakeAudit_.displayName);
-        assertThat(rawDocument("audit/a1").get("display_name")).isEqualTo("y");
-
-        none.set(SetAttribute.<SnakeAudit, String, String>withKeys(SnakeAudit_.id, "a1")
+        none.set(SetAttribute.<SnakeAudit, String, String>withKeys(SnakeAudit_.id, "a2")
             .set(SnakeAudit_.displayName, "z"));
-        none.writeInBatch(batch -> batch.update(UpdateAttribute.<SnakeAudit, String, String>withKeys(SnakeAudit_.id, "a1")
+        none.writeInBatch(batch -> batch.update(UpdateAttribute.<SnakeAudit, String, String>withKeys(SnakeAudit_.id, "a2")
             .update(SnakeAudit_.amount, java.math.BigDecimal.ONE)));
+        service.set(SetAttribute.<SnakeAudit, String, String>withKeys(SnakeAudit_.id, "a1")
+            .set(SnakeAudit_.displayName, "s"));
 
-        final Map<String, Object> raw = assertStored("audit/a1",
-            expected("id", "a1", "display_name", "z", "amount", 1.0), "created_at", "updated_at");
-        assertThat(raw).doesNotContainKey("displayName").doesNotContainKey("updatedAt");
+        final Map<String, Object> plain = assertStored("audit/a2",
+            expected("id", "a2", "displayName", "z", "amount", 1.0), "createdAt", "updatedAt");
+        assertThat(plain).doesNotContainKey("display_name").doesNotContainKey("updated_at");
+        final Map<String, Object> snake = assertStored("audit/a1",
+            expected("id", "a1", "display_name", "s", "amount", null), "created_at", "updated_at");
+        assertThat(snake).doesNotContainKey("displayName").doesNotContainKey("updatedAt");
+        assertThat(none.findById(collection(SnakeAudit.class).withId("a2")).orElseThrow().getDisplayName()).isEqualTo("z");
+        assertThat(service.findById(collection(SnakeAudit.class).withId("a1")).orElseThrow().getDisplayName()).isEqualTo("s");
     }
 
     @Test

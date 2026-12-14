@@ -26,6 +26,7 @@ class ChecksTest {
             import io.github.bgizdov.firestore.mapper.entity.Transient;
             import io.github.bgizdov.firestore.mapper.entity.UpdateTime;
             import io.github.bgizdov.firestore.mapper.metadata.Attribute;
+import io.github.bgizdov.firestore.mapper.metadata.Attributes;
             import io.github.bgizdov.firestore.mapper.metadata.Metadata;
 
             import java.util.Collection;
@@ -62,18 +63,44 @@ class ChecksTest {
     }
 
     @Test
-    void entityOnARecordIsAnError() {
+    void entityOnARecordIsAccepted() {
         final String body = """
                 @Entity("rec")
-                public record Rec(@Id String id) {
+                public record Rec(@Id String id, @Parent(Person.class) String personId, @CreateTime java.util.Date created) {
+                }
+                """;
+        final InMemoryCompiler.Result result = compile("Rec", body);
+
+        assertThat(result.success()).as(result.toString()).isTrue();
+        assertThat(result.diagnostics()).as(result.toString()).isEmpty();
+        assertThat(result.generatedSources()).containsOnlyKeys("com.example.Person_", "com.example.Rec_");
+    }
+
+    @Test
+    void entityChecksApplyToARecord() {
+        final String body = """
+                @Entity("rec")
+                public record Rec(@Id String a, @Id String b, @Parent String parentId) {
                 }
                 """;
         final InMemoryCompiler.Result result = compile("Rec", body);
 
         assertThat(result.success()).isFalse();
-        assertOnly(result, Diagnostic.Kind.ERROR,
-                "Class com.example.Rec is annotated with @Entity: records cannot be entities before 3.0", body, "public record Rec");
-        assertThat(result.generatedSources()).containsOnlyKeys("com.example.Person_");
+        assertThat(result.messages(Diagnostic.Kind.ERROR)).containsExactlyInAnyOrder(
+                "Multiple @Id mapping found or class: com.example.Rec",
+                "Parent is missing either value/collection for field: parentId");
+    }
+
+    @Test
+    void aRecordWithoutAnIdIsAnError() {
+        final String body = """
+                @Entity("rec")
+                public record Rec(String name) {
+                }
+                """;
+        final InMemoryCompiler.Result result = compile("Rec", body);
+
+        assertOnly(result, Diagnostic.Kind.ERROR, "@Id not found for class: class com.example.Rec", body, "public record Rec");
     }
 
     @Test
@@ -391,41 +418,128 @@ class ChecksTest {
     }
 
     @Test
-    void handWrittenMetadataFieldNotOnTheEntityIsAWarning() {
+    void typesTheMapperRefusesOnARecordAreErrors() {
+        final String body = """
+                @Entity("odd")
+                public record OddRecord(
+                        @Id String id,
+                        char initial,
+                        String[] names,
+                        Set<String> tags,
+                        Map<Integer, String> byNumber,
+                        List<String> list,
+                        @Transient Set<String> skippedAnnotated,
+                        @Convert(SetConverter.class) Set<String> skippedConverted) {
+                    private static char skippedStatic;
+                }
+                """;
+        final InMemoryCompiler.Result result = InMemoryCompiler.create()
+                .source("com.example.SetConverter", """
+                        package com.example;
+
+                        import io.github.bgizdov.firestore.mapper.convert.Converter;
+
+                        import java.util.List;
+                        import java.util.Set;
+
+                        public class SetConverter implements Converter<Set<String>, List<String>> {
+                            public List<String> toStored(Set<String> value) {
+                                return List.copyOf(value);
+                            }
+
+                            public Set<String> fromStored(List<String> value) {
+                                return Set.copyOf(value);
+                            }
+                        }
+                        """)
+                .source("com.example.OddRecord", IMPORTS + body)
+                .compile();
+
+        assertThat(result.success()).isFalse();
+        assertThat(result.diagnostics(Diagnostic.Kind.WARNING)).as(result.toString()).isEmpty();
+        final List<Diagnostic<? extends JavaFileObject>> errors = result.diagnostics(Diagnostic.Kind.ERROR);
+        assertThat(errors).extracting(d -> d.getMessage(Locale.ROOT)).containsExactly(
+                "Characters are not supported, please use Strings",
+                "Serializing Arrays is not supported, please use Lists instead",
+                "Serializing Collections is not supported, please use Lists instead",
+                "Maps with non-string keys are not supported");
+        assertThat(errors).extracting(Diagnostic::getLineNumber).containsExactly(
+                lineOf(IMPORTS + body, "initial,"),
+                lineOf(IMPORTS + body, "names,"),
+                lineOf(IMPORTS + body, "tags,"),
+                lineOf(IMPORTS + body, "byNumber,"));
+    }
+
+    @Test
+    void handWrittenMetadataFieldNotOnTheEntityIsAnError() {
+        final String body = """
+                @Metadata(Person.class)
+                public class People_ {
+                    public static final Attribute<Person, String> personId = Attributes.attribute(Person.class, "personId");
+                    public static final Attribute<Person, String> missing = Attributes.attribute(Person.class, "missing");
+                }
+                """;
+        final InMemoryCompiler.Result result = compile("People_", body);
+
+        assertThat(result.success()).as(result.toString()).isFalse();
+        assertOnly(result, Diagnostic.Kind.ERROR, "field not mapped correctly: missing, class: com.example.People_", body, "missing =");
+    }
+
+    @Test
+    void handWrittenMetadataFieldNamedAfterAnEntityFieldThatIsNotAnAttributeIsAnError() {
+        final String body = """
+                @Metadata(Person.class)
+                public class People_ {
+                    public static final String personId = "personId";
+                }
+                """;
+        final InMemoryCompiler.Result result = compile("People_", body);
+
+        assertThat(result.success()).as(result.toString()).isFalse();
+        assertOnly(result, Diagnostic.Kind.ERROR, "field should be of type Attribute: personId, class: com.example.People_",
+                body, "personId =");
+    }
+
+    @Test
+    void handWrittenMetadataMayHoldHelperConstants() {
+        final String body = """
+                @Metadata(Person.class)
+                public class People_ {
+                    public static final String COLLECTION = "people";
+                    private static final int PAGE_SIZE = 20;
+                    public static final Attribute<Person, String> personId = Attributes.attribute(Person.class, "personId");
+                }
+                """;
+        final InMemoryCompiler.Result result = compile("People_", body);
+
+        assertThat(result.success()).as(result.toString()).isTrue();
+        assertThat(result.diagnostics()).isEmpty();
+    }
+
+    @Test
+    void handWrittenMetadataWithANonFinalStaticAttributeIsAWarning() {
         final String body = """
                 @Metadata(Person.class)
                 public class People_ {
                     public static volatile Attribute<Person, String> personId;
-                    public static volatile Attribute<Person, String> missing;
                 }
                 """;
         final InMemoryCompiler.Result result = compile("People_", body);
 
         assertThat(result.success()).as(result.toString()).isTrue();
-        assertOnly(result, Diagnostic.Kind.WARNING, "field not mapped correctly: missing, class: com.example.People_", body, "missing;");
-    }
-
-    @Test
-    void handWrittenMetadataFieldThatIsNotAnAttributeIsAWarning() {
-        final String body = """
-                @Metadata(Person.class)
-                public class People_ {
-                    public static volatile String personId;
-                }
-                """;
-        final InMemoryCompiler.Result result = compile("People_", body);
-
-        assertThat(result.success()).as(result.toString()).isTrue();
-        assertOnly(result, Diagnostic.Kind.WARNING, "field should be of type Attribute: personId, class: com.example.People_",
+        assertOnly(result, Diagnostic.Kind.WARNING,
+                "static Attribute field is not final: personId, class: com.example.People_;"
+                        + " hand-written metadata classes are no longer filled by a package scan,"
+                        + " declare it public static final and initialise it with Attributes.attribute (see docs/entities.md)",
                 body, "personId;");
     }
 
     @Test
-    void handWrittenMetadataForARecordIsAWarning() {
+    void handWrittenMetadataForARecordHasNoDiagnostic() {
         final String body = """
                 @Metadata(Point.class)
                 public class Point_ {
-                    public static volatile Attribute<Point, Integer> x;
+                    public static final Attribute<Point, Integer> x = Attributes.attribute(Point.class, "x");
                 }
                 """;
         final InMemoryCompiler.Result result = InMemoryCompiler.create()
@@ -434,8 +548,7 @@ class ChecksTest {
                 .compile();
 
         assertThat(result.success()).as(result.toString()).isTrue();
-        assertOnly(result, Diagnostic.Kind.WARNING,
-                "@Metadata target is a record: records cannot be entities before 3.0, class: com.example.Point", body, "public class Point_");
+        assertThat(result.diagnostics()).isEmpty();
     }
 
     @Test
@@ -443,7 +556,7 @@ class ChecksTest {
         final String body = """
                 @Metadata(Person.class)
                 public class People_ {
-                    public static volatile Attribute<Person, String> personId;
+                    public static final Attribute<Person, String> personId = Attributes.attribute(Person.class, "personId");
                 }
                 """;
         final InMemoryCompiler.Result result = compile("People_", body);

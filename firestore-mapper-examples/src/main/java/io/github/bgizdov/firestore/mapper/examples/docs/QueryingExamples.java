@@ -136,6 +136,7 @@ public class QueryingExamples {
         return adults;
     }
 
+    @SuppressWarnings("deprecation")
     public Object sum(final PersistenceService service) {
         // tag::sum[]
         final Object totalAge = service.sum(collection(Person.class), "age");

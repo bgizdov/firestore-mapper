@@ -69,7 +69,7 @@ class BigDecimalMappingTest {
 
     @SuppressWarnings("unchecked")
     private static Map<String, Object> ser(Object o) {
-        return (Map<String, Object>) ClassMapper.serialize(o);
+        return (Map<String, Object>) ClassMapper.serialize(o, PropertyNamingStrategies.NONE);
     }
 
     @Test
@@ -83,7 +83,7 @@ class BigDecimalMappingTest {
     @Test
     void aBigDecimalRoundTrips() {
         for (String v : new String[]{"210.5", "23.5", "40", "210.50", "-3.25"}) {
-            Money back = NamingStrategyClassMapper.convertToCustomClass(ser(money(v)), Money.class, null);
+            Money back = NamingStrategyClassMapper.convertToCustomClass(ser(money(v)), Money.class, null, PropertyNamingStrategies.NONE);
             assertEquals(0, new BigDecimal(v).compareTo(back.getAmount()), v + " -> " + back.getAmount());
         }
     }
@@ -126,7 +126,7 @@ class BigDecimalMappingTest {
                 e.getMessage());
         for (Object stored : new Object[]{5L, 2.5d, "7.25"}) {
             Money back = NamingStrategyClassMapper.convertToCustomClass(
-                    Map.of("amount", stored), Money.class, null);
+                    Map.of("amount", stored), Money.class, null, PropertyNamingStrategies.NONE);
             assertEquals(0, new BigDecimal(String.valueOf(stored)).compareTo(back.getAmount()));
         }
     }

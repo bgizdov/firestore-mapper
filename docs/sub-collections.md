@@ -12,7 +12,7 @@ Put `@Parent(X.class)` on a `String` field that holds the id of the parent. A pe
 private String personId;
 ```
 
-The document path is the parent's collection, the parent id, the entity's collection and the entity id. For an employee `e1` of person `p1` that is `person/p1/employee/e1`.
+The document path is the parent's collection, the parent id, the entity's collection and the entity id. For an employee `e1` of person `p1` that is `person/p1/employee/e1`. With a collection prefix, every collection named by a class carries it, the parent's too: `fu_person/p1/fu_employee/e1`. See [naming and prefix](naming-and-prefix.md#collection-prefix). Children that 2.x stored under an unprefixed parent are moved by `PrefixedChildMover`; see [upgrading from 2.x](known-behaviours.md#move-the-data-of-prefixed-children).
 
 <!-- snippet: SubCollectionExamples.java#create-child -->
 ```java
@@ -25,7 +25,7 @@ final Employee created = service.create(employee);
 
 The parent document does not have to exist. Creating the employee does not create `person/p1`.
 
-You can name the parent collection instead of the class: `@Parent(collection = "parent-ref")`. For a child with collection `child` the path is `parent-ref/<parent id>/child/<id>`. A `@Parent` with neither a class nor a collection is rejected with an `EntityDeclarationException`.
+You can name the parent collection instead of the class: `@Parent(collection = "parent-ref")`. For a child with collection `child` the path is `parent-ref/<parent id>/child/<id>`. A literal collection is used as given, with no prefix added. A `@Parent` with neither a class nor a collection is rejected with an `EntityDeclarationException`.
 
 ## Several levels: `@IdReference`
 

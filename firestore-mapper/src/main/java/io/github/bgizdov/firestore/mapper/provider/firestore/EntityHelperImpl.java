@@ -14,7 +14,6 @@ import io.github.bgizdov.firestore.mapper.metadata.Value;
 import io.github.bgizdov.firestore.mapper.util.*;
 
 import com.google.cloud.Timestamp;
-import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Date;
 import java.util.List;
@@ -26,8 +25,12 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 public class EntityHelperImpl implements EntityHelper {
-    private PropertyNamingStrategy propertyNamingStrategy;
-    private String collectionNamePrefix = "";
+    private final String collectionNamePrefix;
+
+    /** A helper that builds paths with the collection prefix of {@code config}. */
+    public EntityHelperImpl(final PersistenceConfig config) {
+        this.collectionNamePrefix = Objects.requireNonNull(config, "config").getCollectionPrefix();
+    }
 
     @Override
     public <T> String getDocumentPath(final T entity) {
@@ -50,6 +53,7 @@ public class EntityHelperImpl implements EntityHelper {
     @SuppressWarnings("unchecked")
     @Override
     public <T> void setId(final T entity, final String id) {
+        BeanMapper.requireMutable(entity.getClass());
 
         final Class<T> aClass = (Class<T>) entity.getClass();
         final BeanMapper<T> beanMapper = ClassMapper.getBeanMapper(aClass);
@@ -86,6 +90,7 @@ public class EntityHelperImpl implements EntityHelper {
     }
 
     @Override public <T> boolean setCreateTime(T entity, Date date) {
+        BeanMapper.requireMutable(entity.getClass());
         final BeanMapper<T> beanMapper = ClassMapper.getBeanMapper((Class<T>) entity.getClass());
         final Optional<String> createTime = beanMapper.getCreateTime();
         if (createTime.isPresent()) {
@@ -121,6 +126,7 @@ public class EntityHelperImpl implements EntityHelper {
     }
 
     @Override public <T> boolean setUpdateTime(T entity, Date date) {
+        BeanMapper.requireMutable(entity.getClass());
         final BeanMapper<T> beanMapper = ClassMapper.getBeanMapper((Class<T>) entity.getClass());
         final Optional<String> updateTime = beanMapper.getUpdateTime();
         if (updateTime.isPresent()) {
@@ -145,24 +151,14 @@ public class EntityHelperImpl implements EntityHelper {
     @Override
     @SuppressWarnings("unchecked")
     public <T> Optional<Timestamp> getVersion(final T entity) {
-        final BeanMapper<T> beanMapper = ClassMapper.getBeanMapper((Class<T>) entity.getClass());
-        return beanMapper.getVersion()
-                .map(property -> beanMapper.getValue(entity, property))
-                .map(value -> value instanceof Instant
-                        ? Timestamp.ofTimeSecondsAndNanos(((Instant) value).getEpochSecond(), ((Instant) value).getNano())
-                        : (Timestamp) value);
+        return ClassMapper.getBeanMapper((Class<T>) entity.getClass()).getVersionValue(entity);
     }
 
     @Override
     @SuppressWarnings("unchecked")
     public <T> void setVersion(final T entity, final Timestamp version) {
-        final BeanMapper<T> beanMapper = ClassMapper.getBeanMapper((Class<T>) entity.getClass());
-        beanMapper.getVersion().ifPresent(property -> {
-            final Object value = beanMapper.getFields().get(property).getType() == Instant.class
-                    ? Instant.ofEpochSecond(version.getSeconds(), version.getNanos())
-                    : version;
-            beanMapper.setValue(entity, property, value);
-        });
+        BeanMapper.requireMutable(entity.getClass());
+        ClassMapper.getBeanMapper((Class<T>) entity.getClass()).setVersion(entity, version);
     }
 
     private <T> StringBuilder getCollectionBuilder(final T entity) {
@@ -199,7 +195,8 @@ public class EntityHelperImpl implements EntityHelper {
             }
         } else {
             final BeanMapper<?> beanMapper = ClassMapper.getBeanMapper(mappedClassField.getMappedClass());
-            value = beanMapper.getEntity().value();
+            // a class-named segment is the collection that class is stored in: prefixed like the entity's own
+            value = collectionNamePrefix + beanMapper.getEntity().value();
         }
         return value;
     }
@@ -310,21 +307,5 @@ public class EntityHelperImpl implements EntityHelper {
         final BeanMapper<T> beanMapper = ClassMapper.getBeanMapper((Class<T>) entity.getClass());
         return Objects.requireNonNull(beanMapper.getValue(entity, declaredField.getField()),
                 "parent id cannot be null: " + declaredField.getField()).toString();
-    }
-
-    public PropertyNamingStrategy getPropertyNamingStrategy() {
-        if (Objects.isNull(propertyNamingStrategy)) {
-            return PropertyNamingStrategies.NONE;
-        }
-        return propertyNamingStrategy;
-    }
-
-    public void setPropertyNamingStrategy(PropertyNamingStrategy propertyNamingStrategy) {
-        this.propertyNamingStrategy = propertyNamingStrategy;
-    }
-
-    @Override
-    public void setCollectionNamePrefix(String collectionNamePrefix) {
-        this.collectionNamePrefix = collectionNamePrefix;
     }
 }

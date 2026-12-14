@@ -5,10 +5,7 @@ import lombok.Data;
 import java.util.Date;
 import java.util.Map;
 
-/**
- * Only AttributeValueHelperTest uses this class. It builds the cached mapping under SNAKE_CASE, so
- * no other test may touch it.
- */
+/** A class with camelCase properties, used by AttributeValueHelperTest to check the SNAKE_CASE stored names. */
 @Data
 @Entity("snake_case")
 public class SnakeCaseClass {

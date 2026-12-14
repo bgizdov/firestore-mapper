@@ -21,7 +21,7 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 
 /**
- * Writes a metadata class for every {@code @Entity} class (the entity's simple name plus a suffix, {@code _} unless
+ * Writes a metadata class for every {@code @Entity} class or record (the entity's simple name plus a suffix, {@code _} unless
  * {@code -Afirestore.mapper.metadataSuffix} says otherwise, in the entity's package), and reports entity mistakes the
  * library would only find at run time. Hand-written {@code @Metadata} classes are checked too, with warnings.
  */
@@ -93,7 +93,7 @@ public final class MetadataGenerator extends AbstractProcessor {
         final TypeElement entity = elements.getTypeElement(Names.ENTITY);
         if (entity != null) {
             for (TypeElement type : ElementFilter.typesIn(round.getElementsAnnotatedWith(entity))) {
-                if (entityChecks.isClass(type)) {
+                if (entityChecks.isClassOrRecord(type)) {
                     checkAndGenerate(type, lastRound);
                 }
             }

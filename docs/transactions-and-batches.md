@@ -1,6 +1,6 @@
 # Transactions and batches
 
-`runTransaction` and `writeInBatch` run several writes as one unit. Both hand your function an object with similar write methods. A transaction can also read. What each write method does is described in [writing](writing.md); this page covers what is different inside a transaction or a batch. The main difference is `set(entity)`: in a batch or a transaction it replaces the whole document (see [`set(entity)` replaces the document](#setentity-replaces-the-document)).
+`runTransaction` and `writeInBatch` run several writes as one unit. Both hand your function an object with similar write methods. A transaction can also read. What each write method does is described in [writing](writing.md); this page covers what is different inside a transaction or a batch. `set(entity)` merges, as in the service, and `setOverwrite(entity)` replaces the document (see [`set` and `setOverwrite`](#set-and-setoverwrite)).
 
 The samples use `Person` and `Employee` from [entities](entities.md).
 
@@ -21,7 +21,7 @@ final List<Employee> raised = service.runTransaction(tx -> {
 });
 ```
 
-The `Transaction` has the seven write methods of `WriteBatch` and two read methods:
+The `Transaction` has the write methods of `WriteBatch` and two read methods:
 
 | Method | Does |
 | --- | --- |
@@ -35,7 +35,7 @@ final Optional<Employee> employee = service.runTransaction(tx ->
         .subCollection(Employee.class).withId("e1")));
 ```
 
-The write methods are listed below under [batches](#batches). This sample calls `create`, `update(UpdateAttribute)`, `update(path, field, value)`, `remove` and `delete`.
+The write methods are listed below under [batches](#batches). This sample calls `create`, `update(UpdateAttribute)`, `update(path, field, value)`, `update(keys, field, value)`, `remove` and `delete`. The path form uses the path as given; the key form builds it from the keys of the document and applies the collection prefix, as in [writing](writing.md#updatefields).
 
 <!-- snippet: TransactionExamples.java#transaction-writes -->
 ```java
@@ -48,6 +48,8 @@ service.runTransaction(tx -> {
     tx.update(UpdateAttribute.<Person, String, String>withKeys(Person_.personId, "p1")
         .update(Person_.age, 51));
     tx.update("person/p1", "name", "Grace");
+    tx.update(Arrays.asList(AttributeValue.of(Employee_.personId, "p1"),
+        AttributeValue.of(Employee_.employeeId, "e1")), "salary", 1600);
     tx.remove(RemoveAttribute.<Person, String, String>withKeys(Person_.personId, "p3")
         .remove(Person_.age));
 
@@ -101,6 +103,8 @@ final List<WriteResult> results = service.writeInBatch(batch -> {
     batch.delete(old);
 
     batch.update("person/p1", "age", 1);
+    batch.update(Arrays.asList(AttributeValue.of(Employee_.personId, "p1"),
+        AttributeValue.of(Employee_.employeeId, "e1")), "salary", 1600);
 });
 ```
 
@@ -127,31 +131,53 @@ These rules hold for `WriteBatch` methods, in a batch and in a transaction.
 
 | Method | Create time | Update time |
 | --- | --- | --- |
-| `create(entity)` | set | set |
-| `set(entity)` | not set: written as `null` unless the entity already has one | set |
+| `create(entity)` | set | set, to the same value |
+| `set(entity)` | written only if the entity has one | set |
+| `setOverwrite(entity)` | set if the entity has none | set |
 | `set(SetAttribute)` | not touched | set (under the stored name) |
 | `update(UpdateAttribute)` | not touched | set (under the stored name) |
 | `remove(RemoveAttribute)` | not touched | not touched |
 | `update(path, field, value)` | not touched | not touched |
+| `update(keys, field, value)` | not touched | not touched |
 | `delete(entity)` | - | - |
 
-The row for `set(entity)` is the one to watch. `PersistenceService.set` sets the create time when the entity has none (see [writing](writing.md)). The batch and transaction `set` does not. If you pass an entity that has no create time, the stored create time becomes `null`. To keep it, load the entity first and pass that one in.
+These are the rules of the service too (see [writing](writing.md)). `set` never invents a create time: when the entity has none, the key is left out of the write and the merge keeps the stored value. `create` gives both times one value.
+
+A generated id is stored in the `@Id` field, as in the service. `create` returns the entity with the id already set, because you need it inside the function; if the commit then fails, a class keeps an id that was never stored. For a record, it returns a new record with the id and both times. The version of a document only exists after the commit, so a versioned record created in a batch or a transaction has no version: read it before a versioned write.
 
 A field is only a create or update time if it has `@CreateTime` or `@UpdateTime`; see [entities](entities.md).
 
-## `set(entity)` replaces the document
+## `set` and `setOverwrite`
 
-In a batch or a transaction, `set(entity)` writes the whole entity with no merge, like `setOverwrite` in [writing](writing.md#setoverwrite). Fields that the class does not map are removed from the stored document, and a `null` field is stored as `null`. `PersistenceService.set` merges instead. To change a few fields inside a batch or a transaction, use `set(SetAttribute)` or `update(UpdateAttribute)`.
+`set(entity)` merges the entity into the stored document, like `PersistenceService.set`. Fields that the class does not map stay in the stored document, and a `null` field is written as `null`.
+
+`setOverwrite(entity)` writes the whole entity with no merge, like `setOverwrite` in [writing](writing.md#setoverwrite). Fields that the class does not map are removed from the stored document.
+
+<!-- snippet: TransactionExamples.java#batch-set-overwrite -->
+```java
+service.writeInBatch(batch -> {
+    final Person grace = new Person();
+    grace.setPersonId("p1");
+    grace.setName("Grace");
+    batch.set(grace);          // merged into the stored document
+    final Person ada = new Person();
+    ada.setPersonId("p2");
+    ada.setName("Ada");
+    batch.setOverwrite(ada);   // replaces the stored document
+});
+```
+
+Versioned entities do not support `setOverwrite`: it throws an `UnsupportedOperationException` from your function (not wrapped).
 
 ## Naming strategies
 
-The attribute-based writes (`set(SetAttribute)`, `update(UpdateAttribute)` and `remove(RemoveAttribute)`) use the stored name the naming strategy gives the field, here as in the service. See [naming and prefix](naming-and-prefix.md#places-that-do-not-use-the-strategy).
+The attribute-based writes (`set(SetAttribute)`, `update(UpdateAttribute)` and `remove(RemoveAttribute)`) use the stored name the naming strategy gives the field, here as in the service. A batch or transaction uses the naming strategy and collection prefix of the service that opened it. See [naming and prefix](naming-and-prefix.md#places-that-do-not-use-the-strategy).
 
 ## `@Version` in batches and transactions
 
 Versioned entities (see [writing](writing.md#version-optimistic-locking)) follow the same rules in `writeInBatch` and `runTransaction`: `set` is an update of the full map with a precondition on the version, `delete` has the same precondition, `setOverwrite` is not available, and a `null` version throws an `IllegalStateException` straight from your function (not wrapped).
 
-- **Batches** refresh the version of each written entity after the commit.
+- **Batches** refresh the version of each written class after the commit. A record is not changed, so read it again.
 - **Transactions** do not refresh it: the SDK gives no per-write result. Read the entity again.
 - A transaction is not retried when a versioned write conflicts. The `OptimisticLockException` reaches the caller.
 - If a commit mixes versioned writes with a plain write whose own precondition fails (for example an `update` of a missing document), the failure is reported as an `OptimisticLockException` that names the versioned paths.

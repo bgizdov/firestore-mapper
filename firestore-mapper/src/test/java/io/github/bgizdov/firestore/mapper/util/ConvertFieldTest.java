@@ -8,7 +8,6 @@ import io.github.bgizdov.firestore.mapper.entity.TemporalType;
 import io.github.bgizdov.firestore.mapper.it.entity.Money;
 import io.github.bgizdov.firestore.mapper.it.entity.MoneyConverter;
 import com.google.cloud.firestore.annotation.PropertyName;
-import io.github.bgizdov.firestore.mapper.provider.firestore.EntityHelper;
 import org.junit.jupiter.api.Test;
 
 import java.util.Date;
@@ -177,7 +176,7 @@ class ConvertFieldTest {
 
     @SuppressWarnings("unchecked")
     private static Map<String, Object> ser(Object o) {
-        return (Map<String, Object>) ClassMapper.serialize(o);
+        return (Map<String, Object>) ClassMapper.serialize(o, PropertyNamingStrategies.NONE);
     }
 
     @Test
@@ -214,7 +213,7 @@ class ConvertFieldTest {
 
         Map<String, Object> stored = new HashMap<>();
         stored.put("price", null);
-        Counted read = NamingStrategyClassMapper.convertToCustomClass(stored, Counted.class, null);
+        Counted read = NamingStrategyClassMapper.convertToCustomClass(stored, Counted.class, null, PropertyNamingStrategies.NONE);
         assertEquals(0, CALLS.get());
         assertNull(read.getPrice());
     }
@@ -226,7 +225,7 @@ class ConvertFieldTest {
         priced.setHistory(List.of(new Money(1, "EUR")));
         priced.setRegional(Map.of("de", new Money(300, "EUR")));
 
-        Priced read = NamingStrategyClassMapper.convertToCustomClass(ser(priced), Priced.class, null);
+        Priced read = NamingStrategyClassMapper.convertToCustomClass(ser(priced), Priced.class, null, PropertyNamingStrategies.NONE);
 
         assertEquals(new Money(1234, "EUR"), read.getPrice());
         assertEquals(List.of(new Money(1, "EUR")), read.getHistory());
@@ -267,27 +266,24 @@ class ConvertFieldTest {
 
     @Test
     void convertedFieldRoundTripsUnderSnakeCase() {
-        EntityHelper.INSTANCE.setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE);
-        try {
-            SnakePriced snake = new SnakePriced();
-            snake.setDisplayPrice(new Money(1234, "EUR"));
-            snake.setPriceHistory(List.of(new Money(1, "USD")));
+        SnakePriced snake = new SnakePriced();
+        snake.setDisplayPrice(new Money(1234, "EUR"));
+        snake.setPriceHistory(List.of(new Money(1, "USD")));
 
-            Map<String, Object> map = ser(snake);
-            assertEquals("EUR:1234", map.get("display_price"));
-            assertEquals(List.of("USD:1"), map.get("price_history"));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> map = (Map<String, Object>) ClassMapper.serialize(snake, PropertyNamingStrategies.SNAKE_CASE);
+        assertEquals("EUR:1234", map.get("display_price"));
+        assertEquals(List.of("USD:1"), map.get("price_history"));
 
-            SnakePriced read = NamingStrategyClassMapper.convertToCustomClass(map, SnakePriced.class, null);
-            assertEquals(new Money(1234, "EUR"), read.getDisplayPrice());
-            assertEquals(List.of(new Money(1, "USD")), read.getPriceHistory());
-        } finally {
-            EntityHelper.INSTANCE.setPropertyNamingStrategy(null);
-        }
+        SnakePriced read = NamingStrategyClassMapper.convertToCustomClass(map, SnakePriced.class, null,
+                PropertyNamingStrategies.SNAKE_CASE);
+        assertEquals(new Money(1234, "EUR"), read.getDisplayPrice());
+        assertEquals(List.of(new Money(1, "USD")), read.getPriceHistory());
     }
 
     @Test
     void convertedFieldIsReadThroughPropertyName() {
-        Renamed read = NamingStrategyClassMapper.convertToCustomClass(Map.of("cost", "EUR:5"), Renamed.class, null);
+        Renamed read = NamingStrategyClassMapper.convertToCustomClass(Map.of("cost", "EUR:5"), Renamed.class, null, PropertyNamingStrategies.NONE);
 
         assertEquals(new Money(5, "EUR"), read.getPrice());
     }
@@ -295,7 +291,7 @@ class ConvertFieldTest {
     @Test
     void wrongStoredTypeFailsAsDeserializeError() {
         RuntimeException e = assertThrows(RuntimeException.class,
-                () -> NamingStrategyClassMapper.convertToCustomClass(Map.of("price", 5L), Priced.class, null));
+                () -> NamingStrategyClassMapper.convertToCustomClass(Map.of("price", 5L), Priced.class, null, PropertyNamingStrategies.NONE));
         assertTrue(e.getMessage().startsWith("Could not deserialize object."), e.getMessage());
         assertTrue(e.getMessage().contains("price"), e.getMessage());
         assertInstanceOf(ClassCastException.class, e.getCause());

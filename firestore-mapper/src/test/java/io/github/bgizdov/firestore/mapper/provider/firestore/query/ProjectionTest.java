@@ -8,13 +8,12 @@ import io.github.bgizdov.firestore.mapper.it.entity.Account;
 import io.github.bgizdov.firestore.mapper.it.entity.Person;
 import io.github.bgizdov.firestore.mapper.it.entity.PersonSummary;
 import io.github.bgizdov.firestore.mapper.it.entity.Product;
-import io.github.bgizdov.firestore.mapper.provider.firestore.EntityHelper;
+import io.github.bgizdov.firestore.mapper.provider.firestore.PersistenceConfig;
 import io.github.bgizdov.firestore.mapper.util.PropertyNamingStrategies;
 import com.google.cloud.NoCredentials;
 import com.google.cloud.firestore.Firestore;
 import com.google.cloud.firestore.FirestoreOptions;
 import java.util.Date;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 class ProjectionTest {
@@ -44,11 +43,6 @@ class ProjectionTest {
 
     record Versioned(String owner, java.time.Instant version) { }
 
-    @AfterEach
-    void restoreNaming() {
-        EntityHelper.INSTANCE.setPropertyNamingStrategy(null);
-    }
-
     @Test
     void unknownComponentRejected() {
         assertThatThrownBy(() -> collection(Person.class).project(Unknown.class))
@@ -74,10 +68,11 @@ class ProjectionTest {
 
     @Test
     void selectsStoredNamesOfComponents() {
-        EntityHelper.INSTANCE.setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE);
         final ProjectionImpl<Person, Timed> projection =
             (ProjectionImpl<Person, Timed>) collection(Person.class).project(Timed.class);
-        assertThat(projection.getSelectedFields()).containsExactly("name", "last_modified");
+        assertThat(projection.getSelectedFields(PropertyNamingStrategies.SNAKE_CASE))
+            .containsExactly("name", "last_modified");
+        assertThat(projection.getSelectedFields(PropertyNamingStrategies.NONE)).containsExactly("name", "lastModified");
         assertThat(projection.getResultType()).isEqualTo(Timed.class);
     }
 
@@ -87,7 +82,7 @@ class ProjectionTest {
         final ProjectionImpl<Person, PersonSummary> projection =
             (ProjectionImpl<Person, PersonSummary>) query.project(PersonSummary.class);
         assertThat(projection.getQuery()).isSameAs(query);
-        assertThat(projection.getSelectedFields()).containsExactly("name", "age");
+        assertThat(projection.getSelectedFields(PropertyNamingStrategies.NONE)).containsExactly("name", "age");
         assertThat(query.getResultType()).isEqualTo(Person.class);
     }
 
@@ -121,8 +116,11 @@ class ProjectionTest {
             final ProjectionImpl<Person, PersonSummary> projection = (ProjectionImpl<Person, PersonSummary>)
                 collection(Person.class).whereEqualTo("name", "Ann").project(PersonSummary.class);
 
-            assertThat(projection.toFirestoreQuery(firestore)).isEqualTo(
+            assertThat(projection.toFirestoreQuery(firestore, PersistenceConfig.builder().build())).isEqualTo(
                 firestore.collection("person").whereEqualTo("name", "Ann").select("name", "age"));
+            assertThat(projection.toFirestoreQuery(firestore, PersistenceConfig.builder().collectionPrefix("fu_")
+                    .namingStrategy(PropertyNamingStrategies.UPPER_CAMEL_CASE).build())).isEqualTo(
+                firestore.collection("fu_person").whereEqualTo("name", "Ann").select("Name", "Age"));
         } finally {
             firestore.close();
         }

@@ -1,14 +1,11 @@
 package io.github.bgizdov.firestore.mapper.util;
 
+import com.google.cloud.firestore.annotation.PropertyName;
 import io.github.bgizdov.firestore.mapper.convert.Convert;
 import io.github.bgizdov.firestore.mapper.entity.Entity;
-import io.github.bgizdov.firestore.mapper.entity.EntityDeclarationException;
 import io.github.bgizdov.firestore.mapper.it.entity.Dimensions;
 import io.github.bgizdov.firestore.mapper.it.entity.Money;
 import io.github.bgizdov.firestore.mapper.it.entity.MoneyConverter;
-import io.github.bgizdov.firestore.mapper.metadata.MetadataException;
-import io.github.bgizdov.firestore.mapper.metadata.MetadataProcessor;
-import io.github.bgizdov.firestore.mapper.provider.firestore.EntityHelper;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashMap;
@@ -82,9 +79,13 @@ class RecordMappingTest {
     public record EntityRecord(String name) {
     }
 
+    @Entity("renamed")
+    public record RenamedEntity(String id, @PropertyName("label") String title, String version) {
+    }
+
     @SuppressWarnings("unchecked")
     private static Map<String, Object> ser(Object o) {
-        return (Map<String, Object>) ClassMapper.serialize(o);
+        return (Map<String, Object>) ClassMapper.serialize(o, PropertyNamingStrategies.NONE);
     }
 
     @Test
@@ -101,7 +102,7 @@ class RecordMappingTest {
     void nestedRecordIsReadThroughCanonicalConstructor() {
         Map<String, Object> stored = Map.of("size", Map.of("width", 1.5, "height", 2.5, "unit", "cm"));
 
-        Box box = NamingStrategyClassMapper.convertToCustomClass(stored, Box.class, null);
+        Box box = NamingStrategyClassMapper.convertToCustomClass(stored, Box.class, null, PropertyNamingStrategies.NONE);
 
         assertEquals(new Dimensions(1.5, 2.5, "cm"), box.getSize());
     }
@@ -110,7 +111,7 @@ class RecordMappingTest {
     void missingComponentsGiveNullOrPrimitiveDefault() {
         Map<String, Object> stored = Map.of("size", Map.of("height", 2.5));
 
-        Box box = NamingStrategyClassMapper.convertToCustomClass(stored, Box.class, null);
+        Box box = NamingStrategyClassMapper.convertToCustomClass(stored, Box.class, null, PropertyNamingStrategies.NONE);
 
         assertEquals(0.0, box.getSize().width());
         assertEquals(2.5, box.getSize().height());
@@ -128,7 +129,7 @@ class RecordMappingTest {
                 Map.of("width", 3.0, "height", 4.0, "unit", "m")), map.get("boxes"));
         assertEquals(Map.of("kitchen", Map.of("width", 5.0, "height", 6.0, "unit", "m")), map.get("byRoom"));
 
-        Box back = NamingStrategyClassMapper.convertToCustomClass(map, Box.class, null);
+        Box back = NamingStrategyClassMapper.convertToCustomClass(map, Box.class, null, PropertyNamingStrategies.NONE);
         assertEquals(box.getBoxes(), back.getBoxes());
         assertEquals(box.getByRoom(), back.getByRoom());
     }
@@ -141,7 +142,7 @@ class RecordMappingTest {
         assertEquals(Map.of("label", "c1", "inner", Map.of("width", 1.0, "height", 2.0, "unit", "cm")), map);
 
         Crate back = RecordMapper.deserialize(map, Crate.class, new NamingStrategyClassMapper.DeserializeContext(
-                NamingStrategyClassMapper.ErrorPath.EMPTY, null));
+                NamingStrategyClassMapper.ErrorPath.EMPTY, null, PropertyNamingStrategies.NONE));
         assertEquals(crate, back);
     }
 
@@ -153,23 +154,32 @@ class RecordMappingTest {
         assertEquals(Map.of("name", "p", "total", "EUR:1234"), map);
 
         Priced back = RecordMapper.deserialize(map, Priced.class, new NamingStrategyClassMapper.DeserializeContext(
-                NamingStrategyClassMapper.ErrorPath.EMPTY, null));
+                NamingStrategyClassMapper.ErrorPath.EMPTY, null, PropertyNamingStrategies.NONE));
         assertEquals(priced, back);
     }
 
     @Test
     void recordStoredNamesFollowNamingStrategy() {
-        EntityHelper.INSTANCE.setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE);
-        try {
-            Map<String, Object> map = ser(new Route("Sofia", 3));
-            assertEquals(Map.of("start_city", "Sofia", "stop_count", 3), map);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> map = (Map<String, Object>) ClassMapper.serialize(new Route("Sofia", 3),
+                PropertyNamingStrategies.SNAKE_CASE);
+        assertEquals(Map.of("start_city", "Sofia", "stop_count", 3), map);
 
-            Route back = RecordMapper.deserialize(map, Route.class, new NamingStrategyClassMapper.DeserializeContext(
-                    NamingStrategyClassMapper.ErrorPath.EMPTY, null));
-            assertEquals(new Route("Sofia", 3), back);
-        } finally {
-            EntityHelper.INSTANCE.setPropertyNamingStrategy(null);
-        }
+        Route back = RecordMapper.deserialize(map, Route.class, new NamingStrategyClassMapper.DeserializeContext(
+                NamingStrategyClassMapper.ErrorPath.EMPTY, null, PropertyNamingStrategies.SNAKE_CASE));
+        assertEquals(new Route("Sofia", 3), back);
+    }
+
+    @Test
+    void oneRecordTypeMapsUnderEitherStrategy() {
+        assertEquals(Map.of("startCity", "Sofia", "stopCount", 3), ser(new Route("Sofia", 3)));
+        assertEquals(Map.of("start_city", "Sofia", "stop_count", 3),
+                ClassMapper.serialize(new Route("Sofia", 3), PropertyNamingStrategies.SNAKE_CASE));
+
+        Route plain = RecordMapper.deserialize(Map.of("startCity", "Plovdiv", "stopCount", 2), Route.class,
+                new NamingStrategyClassMapper.DeserializeContext(
+                        NamingStrategyClassMapper.ErrorPath.EMPTY, null, PropertyNamingStrategies.NONE));
+        assertEquals(new Route("Plovdiv", 2), plain);
     }
 
     @Test
@@ -177,7 +187,7 @@ class RecordMappingTest {
         RuntimeException e = assertThrows(RuntimeException.class,
                 () -> RecordMapper.deserialize(new HashMap<>(), Strict.class,
                         new NamingStrategyClassMapper.DeserializeContext(
-                                NamingStrategyClassMapper.ErrorPath.EMPTY, null)));
+                                NamingStrategyClassMapper.ErrorPath.EMPTY, null, PropertyNamingStrategies.NONE)));
 
         assertTrue(e.getMessage().startsWith("Could not deserialize object."), e.getMessage());
         assertTrue(e.getMessage().contains("Strict"), e.getMessage());
@@ -188,7 +198,7 @@ class RecordMappingTest {
 
     private static RuntimeException failToRead(Class<?> type, Map<String, Object> stored) {
         return assertThrows(RuntimeException.class, () -> RecordMapper.deserialize(stored, type,
-                new NamingStrategyClassMapper.DeserializeContext(NamingStrategyClassMapper.ErrorPath.EMPTY, null)));
+                new NamingStrategyClassMapper.DeserializeContext(NamingStrategyClassMapper.ErrorPath.EMPTY, null, PropertyNamingStrategies.NONE)));
     }
 
     @Test
@@ -227,20 +237,24 @@ class RecordMappingTest {
     }
 
     @Test
-    void entityRecordIsRejected() {
-        EntityDeclarationException e = assertThrows(EntityDeclarationException.class,
-                () -> ClassMapper.getBeanMapper(EntityRecord.class));
+    void entityRecordIsAccepted() {
+        final BeanMapper<EntityRecord> mapper = ClassMapper.getBeanMapper(EntityRecord.class);
 
-        assertTrue(e.getMessage().contains("records cannot be entities before 3.0"), e.getMessage());
-        assertTrue(e.getMessage().contains(EntityRecord.class.getName()), e.getMessage());
+        assertTrue(mapper.isRecord());
+        assertTrue(mapper.hasProperty("name"));
     }
 
     @Test
-    void metadataForRecordIsRejected() {
-        EntityDeclarationException e = assertThrows(EntityDeclarationException.class,
-                () -> MetadataProcessor.init("io.github.bgizdov.badmeta"));
+    void anEntityRecordIsReadByComponentNamesWithTheGivenValuesWinning() {
+        final Map<String, Object> stored = Map.of("id", "stored id", "title", "t", "label", "l", "version", "old");
+        final Map<String, Object> values = new HashMap<>();
+        values.put("id", "path id");
+        values.put("version", null);
 
-        assertTrue(e.getMessage().contains("records cannot be entities before 3.0"), e.getMessage());
-        assertTrue(e.getCause() instanceof MetadataException, "cause: " + e.getCause());
+        RenamedEntity back = RecordMapper.deserializeEntity(stored, RenamedEntity.class,
+                new NamingStrategyClassMapper.DeserializeContext(
+                        NamingStrategyClassMapper.ErrorPath.EMPTY, null, PropertyNamingStrategies.NONE), values);
+
+        assertEquals(new RenamedEntity("path id", "t", null), back);
     }
 }

@@ -10,10 +10,13 @@ import io.github.bgizdov.firestore.mapper.examples.entity.Employee;
 import io.github.bgizdov.firestore.mapper.examples.entity.Employee_;
 import io.github.bgizdov.firestore.mapper.examples.entity.Person;
 import io.github.bgizdov.firestore.mapper.examples.entity.Person_;
+import io.github.bgizdov.firestore.mapper.metadata.AttributeValue;
 import io.github.bgizdov.firestore.mapper.metadata.RemoveAttribute;
 import io.github.bgizdov.firestore.mapper.metadata.SetAttribute;
 import io.github.bgizdov.firestore.mapper.metadata.UpdateAttribute;
 import io.github.bgizdov.firestore.mapper.metadata.ValuePath;
+import java.util.Arrays;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,7 +39,7 @@ public class WritingExamples {
         final Person person = new Person();
         person.setPersonId("p1");
         person.setName("Grace");
-        final List<WriteResult> results = service.set(person); // age is written as null
+        final List<WriteResult> results = service.set(person); // age is written as null, the create time is left out
         // end::set-merge[]
         return results;
     }
@@ -107,6 +110,29 @@ public class WritingExamples {
         fields.put("age", 51);
         final WriteResult result = service.updateFields("person/p1", fields);
         // end::update-fields-map[]
+        return result;
+    }
+
+    public WriteResult updateFieldsByKeys(final PersistenceService service) {
+        // tag::update-fields-keys[]
+        final List<AttributeValue<Employee, ?>> keys = Arrays.asList(
+            AttributeValue.of(Employee_.personId, "p1"),
+            AttributeValue.of(Employee_.employeeId, "e1"));
+        final WriteResult result = service.updateFields(keys, "salary", 1600);
+        // end::update-fields-keys[]
+        return result;
+    }
+
+    public WriteResult updateFieldsByKeysMap(final PersistenceService service) {
+        // tag::update-fields-keys-map[]
+        final List<AttributeValue<Employee, ?>> keys = Arrays.asList(
+            AttributeValue.of(Employee_.personId, "p1"),
+            AttributeValue.of(Employee_.employeeId, "e1"));
+        final Map<String, Object> fields = new HashMap<>();
+        fields.put("salary", 1700);
+        fields.put("joiningDate", new Date());
+        final WriteResult result = service.updateFields(keys, fields);
+        // end::update-fields-keys-map[]
         return result;
     }
 

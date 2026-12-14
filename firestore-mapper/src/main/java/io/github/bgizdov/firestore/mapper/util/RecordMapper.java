@@ -2,7 +2,6 @@ package io.github.bgizdov.firestore.mapper.util;
 
 import com.google.cloud.firestore.annotation.PropertyName;
 import io.github.bgizdov.firestore.mapper.entity.EntityDeclarationException;
-import io.github.bgizdov.firestore.mapper.provider.firestore.EntityHelper;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
@@ -18,9 +17,10 @@ import java.util.concurrent.ConcurrentMap;
 import java.util.stream.Collectors;
 
 /**
- * Maps records used as nested values: written from the component accessors, read through the
- * canonical constructor. Stored keys use the naming strategy; {@code @Convert} on a component
- * wins over the record handling. Records are values only, they are never entities.
+ * Reads and writes records through their component accessors and canonical constructor. Stored
+ * keys use the naming strategy; {@code @Convert} on a component wins over the record handling.
+ * A record nested in an entity is written here; an entity record is written by {@link BeanMapper},
+ * like an entity class, and read here with {@link #deserializeEntity}.
  */
 final class RecordMapper {
 
@@ -36,10 +36,9 @@ final class RecordMapper {
     private record RecordInfo(Class<?> type, Component[] components, Constructor<?> constructor) {
     }
 
-    /** Writes the record as a map keyed by stored component names. */
-    static Map<String, Object> serialize(final Record value) {
+    /** Writes the record as a map keyed by the component names {@code strategy} gives. */
+    static Map<String, Object> serialize(final Record value, final PropertyNamingStrategy strategy) {
         final RecordInfo info = info(value.getClass());
-        final PropertyNamingStrategy strategy = EntityHelper.INSTANCE.getPropertyNamingStrategy();
         final Map<String, Object> result = new LinkedHashMap<>();
         for (Component component : info.components()) {
             final Object componentValue;
@@ -52,7 +51,7 @@ final class RecordMapper {
             final Object stored = component.converted() != null
                     ? component.converted().toStored(componentValue)
                     : componentValue;
-            result.put(strategy.translate(component.propertyName()), ClassMapper.serialize(stored));
+            result.put(strategy.translate(component.propertyName()), ClassMapper.serialize(stored, strategy));
         }
         return result;
     }
@@ -60,12 +59,33 @@ final class RecordMapper {
     /** Reads the record through its canonical constructor; missing keys give null or the primitive default. */
     static <R> R deserialize(final Map<String, Object> stored, final Class<R> type,
                              final NamingStrategyClassMapper.DeserializeContext context) {
+        return deserialize(stored, type, context, null);
+    }
+
+    /**
+     * Reads an entity record, keyed like {@link BeanMapper} writes it: by the component name under the naming
+     * strategy ({@code @PropertyName} is not used). Each component named in {@code values} gets that value instead
+     * of the stored one: the document id and the version, which are never read from the stored map.
+     */
+    static <R> R deserializeEntity(final Map<String, Object> stored, final Class<R> type,
+                                   final NamingStrategyClassMapper.DeserializeContext context,
+                                   final Map<String, Object> values) {
+        return deserialize(stored, type, context, values);
+    }
+
+    private static <R> R deserialize(final Map<String, Object> stored, final Class<R> type,
+                                     final NamingStrategyClassMapper.DeserializeContext context,
+                                     final Map<String, Object> entityValues) {
         final RecordInfo info = info(type);
-        final PropertyNamingStrategy strategy = EntityHelper.INSTANCE.getPropertyNamingStrategy();
+        final PropertyNamingStrategy strategy = context.namingStrategy;
         final Object[] arguments = new Object[info.components().length];
         for (int i = 0; i < arguments.length; i++) {
             final Component component = info.components()[i];
-            final String storedName = strategy.translate(component.propertyName());
+            if (entityValues != null && entityValues.containsKey(component.name())) {
+                arguments[i] = entityValues.get(component.name());
+                continue;
+            }
+            final String storedName = strategy.translate(entityValues != null ? component.name() : component.propertyName());
             final NamingStrategyClassMapper.DeserializeContext childContext =
                     context.newInstanceWithErrorPath(context.errorPath.child(storedName));
             final Object raw = stored.get(storedName);

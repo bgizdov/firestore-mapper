@@ -5,14 +5,19 @@ import io.github.bgizdov.firestore.mapper.entity.Entity;
 import io.github.bgizdov.firestore.mapper.entity.EntityDeclarationException;
 import io.github.bgizdov.firestore.mapper.metadata.AttributeValue;
 
-import io.github.bgizdov.firestore.mapper.util.PropertyNamingStrategy;
-
 import java.time.LocalDateTime;
 import java.util.Date;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
+/**
+ * Paths, ids, times and versions of entities. Each service has its own helper, built from its
+ * {@link PersistenceConfig}, so paths carry that service's collection prefix.
+ * <p>
+ * The setters change the entity in place, so they throw an {@link UnsupportedOperationException}
+ * ("record entities are immutable") for a record; the getters work for classes and records.
+ */
 public interface EntityHelper {
 
     <T> String getDocumentPath(T entity);
@@ -60,12 +65,4 @@ public interface EntityHelper {
         }
         return annotation;
     }
-
-    public PropertyNamingStrategy getPropertyNamingStrategy();
-
-    public void setPropertyNamingStrategy(PropertyNamingStrategy propertyNamingStrategy);
-
-    EntityHelper INSTANCE = new EntityHelperImpl();
-
-    void setCollectionNamePrefix(String collectionNamePrefix);
 }

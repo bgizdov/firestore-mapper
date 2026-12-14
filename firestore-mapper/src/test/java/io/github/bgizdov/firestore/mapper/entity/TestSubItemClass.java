@@ -2,7 +2,7 @@ package io.github.bgizdov.firestore.mapper.entity;
 
 import lombok.Data;
 
-/** Two levels of class parents: test/{testId}/item/{itemId}/sub. */
+/** Two levels of class parents: {prefix}test/{testId}/{prefix}item/{itemId}/{prefix}sub. */
 @Data
 @Entity("sub")
 public class TestSubItemClass {

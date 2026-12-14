@@ -90,7 +90,7 @@ class RoundsTest {
 
         assertThat(result.success()).as(result.toString()).isTrue();
         assertThat(result.diagnostics()).isEmpty();
-        assertThat(result.generated("com.example.Emp_")).contains("public static volatile Attribute<Emp, Integer> salary;\n");
+        assertThat(result.generated("com.example.Emp_")).contains("public static final Attribute<Emp, Integer> salary;\n");
     }
 
     @Test
@@ -159,7 +159,7 @@ class RoundsTest {
 
         assertThat(result.success()).as(result.toString()).isTrue();
         assertThat(result.diagnostics()).isEmpty();
-        assertThat(result.generated("com.example.Holder_")).contains("public static volatile Attribute<Holder, Later> later;\n");
+        assertThat(result.generated("com.example.Holder_")).contains("public static final Attribute<Holder, Later> later;\n");
     }
 
     @Test

@@ -1,39 +1,26 @@
 package io.github.bgizdov.firestore.mapper.provider.firestore;
 
 import com.google.cloud.firestore.FieldPath;
-import io.github.bgizdov.firestore.mapper.exception.PersistenceException;
 import io.github.bgizdov.firestore.mapper.metadata.AttributeValue;
 import io.github.bgizdov.firestore.mapper.metadata.MapAttributeValue;
 import io.github.bgizdov.firestore.mapper.metadata.ValuePath;
 import io.github.bgizdov.firestore.mapper.util.BeanMapper;
 import io.github.bgizdov.firestore.mapper.util.ClassMapper;
+import io.github.bgizdov.firestore.mapper.util.PropertyNamingStrategy;
 
-import java.lang.reflect.Constructor;
-import java.lang.reflect.Field;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 public class AttributeValueHelper {
 
-    private final EntityHelper entityHelper;
+    private final PropertyNamingStrategy namingStrategy;
 
-    public AttributeValueHelper() {
-        entityHelper = EntityHelper.INSTANCE;
-    }
-
-    public <T> T createEntity(final List<AttributeValue<T, ?>> attributeValues) {
-        try {
-            final Constructor<T> constructor = getDeclaringClass(attributeValues).getConstructor();
-            constructor.setAccessible(true);
-            final T entity = constructor.newInstance();
-            populateValues(entity, attributeValues);
-            entityHelper.validateIdsNotNull(entity);
-            return entity;
-        } catch (final Exception e) {
-            throw new PersistenceException(e);
-        }
+    /** A helper that writes stored names with {@code namingStrategy}, the strategy of the service it serves. */
+    public AttributeValueHelper(final PropertyNamingStrategy namingStrategy) {
+        this.namingStrategy = Objects.requireNonNull(namingStrategy, "namingStrategy");
     }
 
     public <T> List<FieldPath> getFieldPaths(final List<AttributeValue<T, ?>> attributeValues) {
@@ -43,44 +30,36 @@ public class AttributeValueHelper {
                 .collect(Collectors.toList());
     }
 
-    private <T> void populateValues(final T entity, final List<AttributeValue<T, ?>> attributeValues) {
-        attributeValues
-                .forEach(attributeValue -> {
-                    final Field field = attributeValue.getAttribute().getField();
-                    field.setAccessible(true);
-                    try {
-                        if (MapAttributeValue.class.isAssignableFrom(attributeValue.getClass())) {
-                            field.set(entity, getMapValueForField(entity, attributeValue, field));
-                        } else {
-                            field.set(entity, attributeValue.getAttributeValue().getValue());
-                        }
-                    } catch (final IllegalAccessException e) {
-                        throw new PersistenceException(e);
-                    }
-                });
-    }
-
-    @SuppressWarnings("unchecked")
-    private <T> Map getMapValueForField(final T entity, final AttributeValue attributeValue, final Field field) throws IllegalAccessException {
-        final MapAttributeValue mapAttribute = (MapAttributeValue) attributeValue;
-        Map map = (Map) field.get(entity);
-        if (mapAttribute.isKeyUpdate()) {
-            if (map == null) {
-                map = new HashMap();
-            }
-            map.put(mapAttribute.getKey(), mapAttribute.getMapValue().getValue());
-        } else {
-            map = (Map) mapAttribute.getAttributeValue().getValue();
-        }
-        return map;
+    /**
+     * The stored name of a field under this helper's strategy, the name {@code set(entity)} writes it
+     * under in the same service.
+     */
+    public String storedName(final Class<?> declaringClass, final String javaName) {
+        return ClassMapper.getBeanMapper(declaringClass).storedName(javaName, namingStrategy);
     }
 
     /**
-     * The stored name of a field, translated with the strategy the class's cached mapping was built
-     * with, so attribute-based writes always use the names {@code set(entity)} writes.
+     * The fields of a key-based {@code updateFields} in their stored form: each top-level name is a Java
+     * property name of the class the keys belong to, translated to its stored name. A name that is a
+     * stored property of the class and has its value converted the way {@code set(entity)} converts it.
+     *
+     * @throws IllegalArgumentException if a name is not a stored property of the class: the
+     *         {@code @Version} property, a {@code @Transient} one, a typo or a dotted path
      */
-    public String storedName(final Class<?> declaringClass, final String javaName) {
-        return ClassMapper.getBeanMapper(declaringClass).storedName(javaName);
+    public <T> Map<String, Object> storedFields(final List<AttributeValue<T, ?>> keys,
+                                                final Map<String, Object> fields) {
+        final BeanMapper<T> beanMapper = ClassMapper.getBeanMapper(getDeclaringClass(keys));
+        final Map<String, Object> result = new HashMap<>();
+        for (final Map.Entry<String, Object> entry : fields.entrySet()) {
+            final String name = entry.getKey();
+            if (!beanMapper.hasProperty(name)) {
+                throw new IllegalArgumentException("Not a stored property of "
+                        + getDeclaringClass(keys).getName() + ": " + name);
+            }
+            result.put(beanMapper.storedName(name, namingStrategy),
+                    beanMapper.toStoredValue(name, entry.getValue(), namingStrategy));
+        }
+        return result;
     }
 
     private <T> FieldPath toFieldPath(final AttributeValue<T, ?> attributeValue) {
@@ -115,7 +94,7 @@ public class AttributeValueHelper {
 
         for (AttributeValue<T, ?> attributeValue : attributeValues) {
             final String propertyName = attributeValue.getAttribute().getName();
-            final String storedName = beanMapper.storedName(propertyName);
+            final String storedName = beanMapper.storedName(propertyName, namingStrategy);
             if (MapAttributeValue.class.isAssignableFrom(attributeValue.getClass())
                     && ((MapAttributeValue) attributeValue).isKeyUpdate()) {
                 final MapAttributeValue mapAttributeValue = (MapAttributeValue) attributeValue;
@@ -123,11 +102,13 @@ public class AttributeValueHelper {
                     throw new IllegalArgumentException("Object keys are not supported in firebase/firestore");
                 }
                 final Map<String, Object> mapField = (Map<String, Object>) result.getOrDefault(storedName, new HashMap<>());
-                mapField.put((String) mapAttributeValue.getKey(), beanMapper.toStoredMapValue(propertyName, mapAttributeValue.getMapValue().getValue()));
+                mapField.put((String) mapAttributeValue.getKey(), beanMapper.toStoredMapValue(propertyName,
+                        mapAttributeValue.getMapValue().getValue(), namingStrategy));
                 result.put(storedName, mapField);
             } else {
                 // the same conversion BeanMapper.serialize applies
-                result.put(storedName, beanMapper.toStoredValue(propertyName, attributeValue.getAttributeValue().getValue()));
+                result.put(storedName, beanMapper.toStoredValue(propertyName,
+                        attributeValue.getAttributeValue().getValue(), namingStrategy));
             }
         }
 
@@ -150,7 +131,7 @@ public class AttributeValueHelper {
     @SuppressWarnings("unchecked")
     private void addValuePath(final Map<String, Object> objectMap, final ValuePath valuePath, final int index) {
         if (index + 1 >= valuePath.getPath().length) {
-            objectMap.put(valuePath.getPath()[index], ClassMapper.serialize(valuePath.getValue()));
+            objectMap.put(valuePath.getPath()[index], ClassMapper.serialize(valuePath.getValue(), namingStrategy));
             return;
         }
 

@@ -1,9 +1,10 @@
 package io.github.bgizdov.firestore.mapper.processor;
 
+import javax.lang.model.element.Element;
+import javax.lang.model.element.ElementKind;
 import javax.lang.model.element.Modifier;
 import javax.lang.model.element.ModuleElement;
 import javax.lang.model.element.TypeElement;
-import javax.lang.model.element.VariableElement;
 import javax.lang.model.type.DeclaredType;
 import javax.lang.model.type.TypeKind;
 import javax.lang.model.type.TypeMirror;
@@ -20,8 +21,8 @@ import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 /**
- * Renders the source of one metadata class: a {@code public static volatile} attribute per non-static field declared
- * on the entity, filled by a static initializer through {@code Attributes}.
+ * Renders the source of one metadata class: a {@code public static final} attribute per non-static field declared
+ * on the entity, or per component of a record entity, filled by a static initializer through {@code Attributes}.
  */
 final class MetadataSource {
 
@@ -45,9 +46,11 @@ final class MetadataSource {
     String render(final TypeElement entity, final String packageName, final String simpleName)
             throws TypeWriter.UnresolvedTypeException {
         final TypeWriter writer = new TypeWriter(elements, types, packageName, simpleName);
-        final List<VariableElement> fields = ElementFilter.fieldsIn(entity.getEnclosedElements()).stream()
-                .filter(f -> !f.getModifiers().contains(Modifier.STATIC))
-                .collect(Collectors.toList());
+        final List<? extends Element> fields = entity.getKind() == ElementKind.RECORD
+                ? entity.getRecordComponents()
+                : ElementFilter.fieldsIn(entity.getEnclosedElements()).stream()
+                        .filter(f -> !f.getModifiers().contains(Modifier.STATIC))
+                        .collect(Collectors.toList());
 
         final ModuleElement module = elements.getModuleOf(entity);
         final boolean annotate = readsJavaCompiler(module);
@@ -59,7 +62,7 @@ final class MetadataSource {
         final StringBuilder initializer = new StringBuilder();
         String attributes = null;
         final SortedSet<String> staticImports = new TreeSet<>();
-        for (VariableElement field : fields) {
+        for (Element field : fields) {
             final String name = field.getSimpleName().toString();
             final List<? extends TypeMirror> mapTypes = stringKeyedMap(field.asType());
             final String type;
@@ -72,7 +75,7 @@ final class MetadataSource {
                 type = writer.reference(Names.ATTRIBUTE) + "<" + entityName + ", " + writer.typeArgument(field.asType()) + ">";
                 factory = "attribute";
             }
-            declarations.append("    public static volatile ").append(type).append(' ').append(name).append(";\n");
+            declarations.append("    public static final ").append(type).append(' ').append(name).append(";\n");
             if (attributes == null) {
                 // a field named Attributes would hide the class in the initializer, and a qualified name can be
                 // hidden by a field named after its first package (io); methods are never hidden by fields

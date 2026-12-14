@@ -6,10 +6,7 @@ import lombok.Data;
 
 import java.util.Map;
 
-/**
- * Used only under SNAKE_CASE: a class's mapping is cached with the naming strategy in force when it is first used,
- * so the default-naming test keeps to {@code Book}. Its metadata class, {@code SnakeCaseBook_}, is generated.
- */
+/** Used by the SNAKE_CASE test. Its metadata class, {@code SnakeCaseBook_}, is generated. */
 @Data
 @Entity("snake_case_book")
 public class SnakeCaseBook {

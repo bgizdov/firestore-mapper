@@ -18,10 +18,10 @@ import io.github.bgizdov.firestore.mapper.entity.UpdateTime;
 import io.github.bgizdov.firestore.mapper.entity.Version;
 import com.google.cloud.Timestamp;
 import java.time.Instant;
-import io.github.bgizdov.firestore.mapper.provider.firestore.EntityHelper;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.SneakyThrows;
 
@@ -30,10 +30,14 @@ import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.lang.reflect.RecordComponent;
 import java.lang.reflect.Type;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -59,16 +63,17 @@ public class BeanMapper<T> {
     private final String updateTime;
     private final String version;
     private final Map<String, IdReference> idReferences;
-    private final PropertyNamingStrategy namingStrategy;
+    /** Whether the class is a record: read through its accessors, never changed, copied by {@link #with}. */
+    private final boolean record;
+    /** The component names of a record, in canonical-constructor order; empty for a class. */
+    @Getter(AccessLevel.NONE)
+    private final List<String> components;
 
     @SneakyThrows
     public BeanMapper(final Class<T> clazz) {
         this.clazz = clazz;
         this.entity = clazz.getAnnotation(Entity.class);
-        if (clazz.isRecord() && entity != null) {
-            throw new EntityDeclarationException(
-                    "Class " + clazz.getName() + " is annotated with @Entity: records cannot be entities before 3.0");
-        }
+        this.record = clazz.isRecord();
         this.properties = new HashMap<>();
         this.getters = new HashMap<>();
         this.setters = new HashMap<>();
@@ -78,109 +83,150 @@ public class BeanMapper<T> {
         this.temporals = new HashMap<>();
         this.converters = new HashMap<>();
         this.transients = new HashSet<>();
-        this.namingStrategy = EntityHelper.INSTANCE.getPropertyNamingStrategy();
 
-        Constructor<T> constructor;
-        try {
-            constructor = clazz.getDeclaredConstructor();
-            constructor.setAccessible(true);
-        } catch (NoSuchMethodException e) {
-            // We will only fail at deserialization time if no constructor is present
-            constructor = null;
-        }
-        this.constructor = constructor;
-
-        String idProperty = null;
-        String createdProperty = null;
-        String updatedProperty = null;
-        for (Method method : clazz.getMethods()) {
-            if (shouldIncludeGetter(method)) {
-                String propertyName = propertyName(method);
+        final Markers markers = new Markers();
+        if (record) {
+            this.constructor = canonicalConstructor(clazz);
+            this.components = new ArrayList<>();
+            for (RecordComponent component : clazz.getRecordComponents()) {
+                // the accessor is the getter; the component's field carries the annotations
+                final String propertyName = component.getName();
                 addProperty(propertyName);
-                method.setAccessible(true);
-                if (getters.containsKey(propertyName)) {
-                    throw new RuntimeException(
-                            "Found conflicting getters for name "
-                                    + method.getName()
-                                    + " on class "
-                                    + clazz.getName());
-                }
-                getters.put(propertyName, method);
-
-                final Field declaredField = findDeclaredField(clazz, propertyName);
-                if (declaredField == null) {
-                    // getter-only property (no backing field in the hierarchy): nothing to inspect
-                    continue;
-                }
-                declaredField.setAccessible(true);
-                if (declaredField.isAnnotationPresent(Transient.class) || Modifier.isTransient(declaredField.getModifiers())) {
-                    transients.add(propertyName);
-                }
-                if (idProperty != null && declaredField.isAnnotationPresent(Id.class)) {
-                    throw new EntityDeclarationException("Multiple @Id mapping found or class: " + clazz.getName());
-                } else if (declaredField.isAnnotationPresent(Id.class)) {
-                    idProperty = propertyName;
-                }
-
-                if (!parent.isEmpty() && declaredField.isAnnotationPresent(Parent.class)) {
-                    throw new EntityDeclarationException("Multiple @Parent mapping found or class: " + clazz.getName());
-                } else if (declaredField.isAnnotationPresent(Parent.class)) {
-                    final Parent annotation = declaredField.getAnnotation(Parent.class);
-                    if (annotation.value() == DEFAULT.class && annotation.collection().isEmpty()) {
-                        throw new EntityDeclarationException("Parent is missing either value/collection for field: " + propertyName);
+                components.add(propertyName);
+                final Method accessor = component.getAccessor();
+                accessor.setAccessible(true);
+                getters.put(propertyName, accessor);
+                final Field field = clazz.getDeclaredField(propertyName);
+                field.setAccessible(true);
+                fields.put(propertyName, field);
+                inspect(propertyName, field, markers);
+            }
+        } else {
+            this.constructor = noArgConstructor(clazz);
+            this.components = List.of();
+            for (Method method : clazz.getMethods()) {
+                if (shouldIncludeGetter(method)) {
+                    String propertyName = propertyName(method);
+                    addProperty(propertyName);
+                    method.setAccessible(true);
+                    if (getters.containsKey(propertyName)) {
+                        throw new RuntimeException(
+                                "Found conflicting getters for name "
+                                        + method.getName()
+                                        + " on class "
+                                        + clazz.getName());
                     }
-                    parent.put(propertyName, annotation);
-                }
+                    getters.put(propertyName, method);
 
-                if (createdProperty != null && declaredField.isAnnotationPresent(CreateTime.class)) {
-                    throw new EntityDeclarationException("Multiple @CreateTime mapping found or class: " + clazz.getName());
-                } else if (declaredField.isAnnotationPresent(CreateTime.class)) {
-                    fields.put(propertyName, declaredField);
-                    createdProperty = propertyName;
-                }
-
-                if (updatedProperty != null && declaredField.isAnnotationPresent(UpdateTime.class)) {
-                    throw new EntityDeclarationException("Multiple @UpdateTime mapping found or class: " + clazz.getName());
-                } else if (declaredField.isAnnotationPresent(UpdateTime.class)) {
-                    fields.put(propertyName, declaredField);
-                    updatedProperty = propertyName;
-                }
-
-                if (declaredField.isAnnotationPresent(IdReference.class)) {
-                    final IdReference annotation = declaredField.getAnnotation(IdReference.class);
-                    if (annotation.value() == DEFAULT.class && annotation.collection().isEmpty()) {
-                        throw new EntityDeclarationException("Parent is missing either value/collection for field: " + propertyName);
+                    final Field declaredField = findDeclaredField(clazz, propertyName);
+                    if (declaredField == null) {
+                        // getter-only property (no backing field in the hierarchy): nothing to inspect
+                        continue;
                     }
-                    idReferences.put(propertyName, annotation);
-                }
-
-                final ConvertedField convertedField = ConvertedField.of(clazz, declaredField);
-                if (convertedField != null) {
-                    converters.put(propertyName, convertedField);
-                }
-
-                if (declaredField.isAnnotationPresent(Temporal.class) && declaredField.getType() == Date.class) {
-                    final Temporal annotation = declaredField.getAnnotation(Temporal.class);
-                    temporals.put(propertyName, annotation);
-                }
-
-                if (declaredField.isAnnotationPresent(Temporal.class) && declaredField.getType() == LocalDate.class) {
-                    final Temporal annotation = declaredField.getAnnotation(Temporal.class);
-                    temporals.put(propertyName, annotation);
-                }
-
-                if (declaredField.isAnnotationPresent(Temporal.class) && declaredField.getType() == LocalDateTime.class) {
-                    final Temporal annotation = declaredField.getAnnotation(Temporal.class);
-                    temporals.put(propertyName, annotation);
+                    declaredField.setAccessible(true);
+                    inspect(propertyName, declaredField, markers);
                 }
             }
         }
 
-        this.id = idProperty;
-        this.createTime = createdProperty;
-        this.updateTime = updatedProperty;
+        this.id = markers.id;
+        this.createTime = markers.createTime;
+        this.updateTime = markers.updateTime;
         this.version = findVersion(clazz);
 
+        if (!record) {
+            addSettersAndFields(clazz);
+        }
+    }
+
+    /** The {@code @Id}, {@code @CreateTime} and {@code @UpdateTime} properties found so far. */
+    private static final class Markers {
+        private String id;
+        private String createTime;
+        private String updateTime;
+    }
+
+    /**
+     * Reads the annotations of the field behind a property: {@code @Transient}, {@code @Id}, {@code @Parent},
+     * {@code @CreateTime}, {@code @UpdateTime}, {@code @IdReference}, {@code @Convert} and {@code @Temporal}.
+     * The same for a class's field and a record component's field.
+     */
+    private void inspect(final String propertyName, final Field declaredField, final Markers markers) {
+        if (declaredField.isAnnotationPresent(Transient.class) || Modifier.isTransient(declaredField.getModifiers())) {
+            transients.add(propertyName);
+        }
+        if (markers.id != null && declaredField.isAnnotationPresent(Id.class)) {
+            throw new EntityDeclarationException("Multiple @Id mapping found or class: " + clazz.getName());
+        } else if (declaredField.isAnnotationPresent(Id.class)) {
+            markers.id = propertyName;
+        }
+
+        if (!parent.isEmpty() && declaredField.isAnnotationPresent(Parent.class)) {
+            throw new EntityDeclarationException("Multiple @Parent mapping found or class: " + clazz.getName());
+        } else if (declaredField.isAnnotationPresent(Parent.class)) {
+            final Parent annotation = declaredField.getAnnotation(Parent.class);
+            if (annotation.value() == DEFAULT.class && annotation.collection().isEmpty()) {
+                throw new EntityDeclarationException("Parent is missing either value/collection for field: " + propertyName);
+            }
+            parent.put(propertyName, annotation);
+        }
+
+        if (markers.createTime != null && declaredField.isAnnotationPresent(CreateTime.class)) {
+            throw new EntityDeclarationException("Multiple @CreateTime mapping found or class: " + clazz.getName());
+        } else if (declaredField.isAnnotationPresent(CreateTime.class)) {
+            fields.put(propertyName, declaredField);
+            markers.createTime = propertyName;
+        }
+
+        if (markers.updateTime != null && declaredField.isAnnotationPresent(UpdateTime.class)) {
+            throw new EntityDeclarationException("Multiple @UpdateTime mapping found or class: " + clazz.getName());
+        } else if (declaredField.isAnnotationPresent(UpdateTime.class)) {
+            fields.put(propertyName, declaredField);
+            markers.updateTime = propertyName;
+        }
+
+        if (declaredField.isAnnotationPresent(IdReference.class)) {
+            final IdReference annotation = declaredField.getAnnotation(IdReference.class);
+            if (annotation.value() == DEFAULT.class && annotation.collection().isEmpty()) {
+                throw new EntityDeclarationException("Parent is missing either value/collection for field: " + propertyName);
+            }
+            idReferences.put(propertyName, annotation);
+        }
+
+        final ConvertedField convertedField = ConvertedField.of(clazz, declaredField);
+        if (convertedField != null) {
+            converters.put(propertyName, convertedField);
+        }
+
+        final Class<?> type = declaredField.getType();
+        if (declaredField.isAnnotationPresent(Temporal.class)
+                && (type == Date.class || type == LocalDate.class || type == LocalDateTime.class)) {
+            temporals.put(propertyName, declaredField.getAnnotation(Temporal.class));
+        }
+    }
+
+    /** The no-argument constructor, or null: a class without one only fails when it is read. */
+    private static <T> Constructor<T> noArgConstructor(final Class<T> clazz) {
+        try {
+            final Constructor<T> constructor = clazz.getDeclaredConstructor();
+            constructor.setAccessible(true);
+            return constructor;
+        } catch (NoSuchMethodException e) {
+            return null;
+        }
+    }
+
+    /** The canonical constructor of a record: one parameter per component, in component order. */
+    private static <T> Constructor<T> canonicalConstructor(final Class<T> clazz) throws NoSuchMethodException {
+        final Class<?>[] types = Arrays.stream(clazz.getRecordComponents())
+                .map(RecordComponent::getType).toArray(Class<?>[]::new);
+        final Constructor<T> constructor = clazz.getDeclaredConstructor(types);
+        constructor.setAccessible(true);
+        return constructor;
+    }
+
+    /** Adds the setters, and the fields behind the properties, of the class and its superclasses. */
+    private void addSettersAndFields(final Class<T> clazz) {
         Class<? super T> currentClass = clazz;
         do {
             // Add any setters
@@ -258,6 +304,88 @@ public class BeanMapper<T> {
         return Optional.ofNullable(version);
     }
 
+    /** The {@code @Version} of {@code object} as a {@code Timestamp}; empty without a version field or value. */
+    public Optional<Timestamp> getVersionValue(final T object) {
+        if (this.version == null) {
+            return Optional.empty();
+        }
+        final Object value = getValue(object, this.version);
+        if (value instanceof Instant) {
+            final Instant instant = (Instant) value;
+            return Optional.of(Timestamp.ofTimeSecondsAndNanos(instant.getEpochSecond(), instant.getNano()));
+        }
+        return Optional.ofNullable((Timestamp) value);
+    }
+
+    /**
+     * Sets the {@code @Version} property of {@code object}, if the class has one, to {@code version},
+     * converted to an {@code Instant} when the field is one.
+     */
+    public void setVersion(final T object, final Timestamp version) {
+        requireMutable(clazz);
+        if (this.version == null) {
+            return;
+        }
+        setValue(object, this.version, versionValue(version));
+    }
+
+    /**
+     * {@code version} as a value of the {@code @Version} field: an {@code Instant} when the field is one, else the
+     * {@code Timestamp} itself.
+     *
+     * @throws IllegalStateException if the class has no {@code @Version} field
+     */
+    public Object versionValue(final Timestamp version) {
+        if (this.version == null) {
+            throw new IllegalStateException(clazz.getName() + " has no @Version field");
+        }
+        return fields.get(this.version).getType() == Instant.class
+                ? Instant.ofEpochSecond(version.getSeconds(), version.getNanos())
+                : version;
+    }
+
+    /**
+     * Gives {@code object} the property values in {@code values} (Java names to values of the property types). A
+     * class is changed in place and returned. A record cannot be changed: a new instance is built through the
+     * canonical constructor, with the other components copied from {@code object}, and {@code object} stays as it is.
+     *
+     * @throws EntityDeclarationException if a name is not a property
+     */
+    public T with(final T object, final Map<String, ?> values) {
+        if (!record) {
+            values.forEach((property, value) -> setValue(object, property, value));
+            return object;
+        }
+        for (String property : values.keySet()) {
+            if (!getters.containsKey(property)) {
+                throw new EntityDeclarationException("No component " + property + " found on record " + clazz.getName());
+            }
+        }
+        final Object[] arguments = new Object[components.size()];
+        for (int i = 0; i < arguments.length; i++) {
+            final String component = components.get(i);
+            arguments[i] = values.containsKey(component) ? values.get(component) : getValue(object, component);
+        }
+        try {
+            return constructor.newInstance(arguments);
+        } catch (InvocationTargetException e) {
+            throw new IllegalStateException("Could not construct record " + clazz.getName() + ": " + e.getCause(), e.getCause());
+        } catch (InstantiationException | IllegalAccessException | IllegalArgumentException e) {
+            throw new IllegalStateException("Could not construct record " + clazz.getName() + ": " + e, e);
+        }
+    }
+
+    /**
+     * Rejects a record where an entity would be changed in place.
+     *
+     * @throws UnsupportedOperationException if {@code type} is a record
+     */
+    public static void requireMutable(final Class<?> type) {
+        if (type.isRecord()) {
+            throw new UnsupportedOperationException("record entities are immutable");
+        }
+    }
+
     /**
      * Rejects the {@code @Version} property where a stored field is needed, such as a filter, an ordering
      * or an aggregation: it is never stored, so it would silently match nothing.
@@ -316,7 +444,11 @@ public class BeanMapper<T> {
         }
     }
 
-    public Map<String, Object> serialize(T object) {
+    /**
+     * Writes {@code object} as a map of stored names to stored values; names and nested values use
+     * {@code namingStrategy}.
+     */
+    public Map<String, Object> serialize(final T object, final PropertyNamingStrategy namingStrategy) {
         if (!clazz.isAssignableFrom(object.getClass())) {
             throw new IllegalArgumentException(
                     "Can't serialize object of class "
@@ -352,7 +484,7 @@ public class BeanMapper<T> {
                 }
             }
 
-            Object serializedValue = toStoredValue(property, propertyValue);
+            Object serializedValue = toStoredValue(property, propertyValue, namingStrategy);
             String fieldName = namingStrategy.translate(property);
             result.put(fieldName, serializedValue);
         }
@@ -368,33 +500,34 @@ public class BeanMapper<T> {
     }
 
     /**
-     * The stored name of a property, translated with the naming strategy this mapper was built
-     * with, the same one {@link #serialize(Object)} uses.
+     * The stored name of a property under {@code namingStrategy}, the name
+     * {@link #serialize(Object, PropertyNamingStrategy)} writes it under.
      */
-    public String storedName(final String property) {
+    public String storedName(final String property, final PropertyNamingStrategy namingStrategy) {
         return namingStrategy.translate(property);
     }
 
     /**
      * Converts a property value to its stored form: the property's {@code @Convert} converter when
      * it has one (per element for a list, per value for a map), otherwise the temporal conversion,
-     * then {@link ClassMapper#serialize(Object)}.
+     * then {@link ClassMapper#serialize(Object, PropertyNamingStrategy)}.
      */
-    public Object toStoredValue(final String property, final Object value) {
+    public Object toStoredValue(final String property, final Object value, final PropertyNamingStrategy namingStrategy) {
         final ConvertedField converted = converters.get(property);
         if (converted != null) {
-            return ClassMapper.serialize(converted.toStored(value));
+            return ClassMapper.serialize(converted.toStored(value), namingStrategy);
         }
-        return ClassMapper.serialize(parseTemporalValues(property, value));
+        return ClassMapper.serialize(parseTemporalValues(property, value), namingStrategy);
     }
 
     /**
      * Converts one value of a map property (a key update such as {@code regional.de = x}); the
      * property's converter applies to the single value, other properties are only serialized.
      */
-    public Object toStoredMapValue(final String property, final Object value) {
+    public Object toStoredMapValue(final String property, final Object value,
+                                   final PropertyNamingStrategy namingStrategy) {
         final ConvertedField converted = converters.get(property);
-        return ClassMapper.serialize(converted == null ? value : converted.toStoredElement(value));
+        return ClassMapper.serialize(converted == null ? value : converted.toStoredElement(value), namingStrategy);
     }
 
     /**
@@ -440,6 +573,7 @@ public class BeanMapper<T> {
 
     @SuppressWarnings({"unchecked", "rawtypes"})
     public void setValue(final T object, final String propertyName, Object value) {
+        requireMutable(clazz);
 
         if (setters.containsKey(propertyName) && !propertyName.equals(createTime) && !propertyName.equals(updateTime)) {
             Method setter = setters.get(propertyName);

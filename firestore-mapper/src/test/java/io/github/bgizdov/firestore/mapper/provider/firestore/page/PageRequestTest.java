@@ -18,8 +18,7 @@ import io.github.bgizdov.firestore.mapper.it.entity.Person;
 import io.github.bgizdov.firestore.mapper.it.entity.PersonSummary;
 import io.github.bgizdov.firestore.mapper.it.entity.Person_;
 import io.github.bgizdov.firestore.mapper.metadata.Attribute;
-import io.github.bgizdov.firestore.mapper.metadata.MetadataProcessor;
-import io.github.bgizdov.firestore.mapper.provider.firestore.EntityHelper;
+import io.github.bgizdov.firestore.mapper.provider.firestore.PersistenceConfig;
 import io.github.bgizdov.firestore.mapper.provider.firestore.query.Ordering;
 import io.github.bgizdov.firestore.mapper.provider.firestore.query.ProjectionImpl;
 import io.github.bgizdov.firestore.mapper.provider.firestore.query.QueryBuilder;
@@ -28,18 +27,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class PageRequestTest {
 
-    private Firestore firestore;
+    private static final PersistenceConfig PLAIN = PersistenceConfig.builder().build();
+    private static final PersistenceConfig SNAKE =
+        PersistenceConfig.builder().namingStrategy(PropertyNamingStrategies.SNAKE_CASE).build();
 
-    @BeforeAll
-    static void initMetadata() {
-        MetadataProcessor.init("io.github.bgizdov.firestore.mapper.it.entity");
-    }
+    private Firestore firestore;
 
     @BeforeEach
     void setUp() {
@@ -50,12 +47,16 @@ class PageRequestTest {
 
     @AfterEach
     void tearDown() throws Exception {
-        EntityHelper.INSTANCE.setPropertyNamingStrategy(null);
         firestore.close();
     }
 
     private PageRequest<Object> request(final QueryBuilder<?> query, final int size) {
-        return new PageRequest<>(firestore, query, query.getSelectedFields(), snapshot -> snapshot, size);
+        return request(query, size, PLAIN);
+    }
+
+    private PageRequest<Object> request(final QueryBuilder<?> query, final int size, final PersistenceConfig config) {
+        return new PageRequest<>(firestore, config, query, query.getSelectedFields(config.getNamingStrategy()),
+            snapshot -> snapshot, size);
     }
 
     @Test
@@ -221,11 +222,10 @@ class PageRequestTest {
 
     @Test
     void selectGainsOrderingFields() {
-        EntityHelper.INSTANCE.setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE);
         final QueryBuilder<Person> query = collection(Person.class);
         query.select(Person_.name).orderBy(Person_.lastModified);
 
-        assertThat(request(query, 2).toFirestoreQuery(null)).isEqualTo(
+        assertThat(request(query, 2, SNAKE).toFirestoreQuery(null)).isEqualTo(
             firestore.collection("person").select("name", "last_modified").orderBy("last_modified")
                 .orderBy(FieldPath.documentId(), ASCENDING).limit(3));
     }
@@ -237,8 +237,8 @@ class PageRequestTest {
         final ProjectionImpl<Person, PersonSummary> projection =
             (ProjectionImpl<Person, PersonSummary>) query.project(PersonSummary.class);
 
-        final PageRequest<Object> request = new PageRequest<>(firestore, projection.getQuery(),
-            projection.getSelectedFields(), snapshot -> snapshot, 5);
+        final PageRequest<Object> request = new PageRequest<>(firestore, PLAIN, projection.getQuery(),
+            projection.getSelectedFields(PLAIN.getNamingStrategy()), snapshot -> snapshot, 5);
 
         assertThat(request.toFirestoreQuery(null)).isEqualTo(
             firestore.collection("person").select("name", "age", "created").orderBy("created", DESCENDING)
@@ -259,15 +259,43 @@ class PageRequestTest {
 
     @Test
     void queryRecordsOrderingsAndSelection() {
-        EntityHelper.INSTANCE.setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE);
         final QueryBuilder<Person> query = collection(Person.class);
-        assertThat(query.getSelectedFields()).isNull();
+        assertThat(query.getSelectedFields(PropertyNamingStrategies.SNAKE_CASE)).isNull();
         assertThat(query.hasLimitOffsetOrCursor()).isFalse();
         query.orderBy(Person_.lastModified).orderByDesc("address.city").select("a", "b");
 
-        assertThat(query.getOrderings()).containsExactly(
+        assertThat(query.getOrderings(PropertyNamingStrategies.SNAKE_CASE)).containsExactly(
             new Ordering("last_modified", ASCENDING), new Ordering("address.city", DESCENDING));
-        assertThat(query.getSelectedFields()).containsExactly("a", "b");
+        assertThat(query.getSelectedFields(PropertyNamingStrategies.SNAKE_CASE)).containsExactly("a", "b");
         assertThat(query.hasLimitOffsetOrCursor()).isFalse();
+    }
+
+    /** A query records attribute names, not stored names: each service resolves them with its own strategy. */
+    @Test
+    void oneQueryResolvesItsOrderingsAndSelectionUnderEachStrategy() {
+        final QueryBuilder<Person> query = collection(Person.class);
+        query.select(Person_.name, Person_.lastModified).orderByDesc(Person_.lastModified);
+
+        assertThat(query.getOrderings(PropertyNamingStrategies.SNAKE_CASE))
+            .containsExactly(new Ordering("last_modified", DESCENDING));
+        assertThat(query.getOrderings(PropertyNamingStrategies.NONE))
+            .containsExactly(new Ordering("lastModified", DESCENDING));
+        assertThat(query.getSelectedFields(PropertyNamingStrategies.SNAKE_CASE)).containsExactly("name", "last_modified");
+        assertThat(query.getSelectedFields(PropertyNamingStrategies.NONE)).containsExactly("name", "lastModified");
+    }
+
+    @Test
+    void oneQueryPagesUnderEachConfig() {
+        final QueryBuilder<Person> query = collection(Person.class);
+        query.select(Person_.name).orderBy(Person_.lastModified);
+        final PersistenceConfig prefixed = PersistenceConfig.builder().collectionPrefix("fu_")
+            .namingStrategy(PropertyNamingStrategies.SNAKE_CASE).build();
+
+        assertThat(request(query, 2, prefixed).toFirestoreQuery(null)).isEqualTo(
+            firestore.collection("fu_person").select("name", "last_modified").orderBy("last_modified")
+                .orderBy(FieldPath.documentId(), ASCENDING).limit(3));
+        assertThat(request(query, 2, PLAIN).toFirestoreQuery(null)).isEqualTo(
+            firestore.collection("person").select("name", "lastModified").orderBy("lastModified")
+                .orderBy(FieldPath.documentId(), ASCENDING).limit(3));
     }
 }

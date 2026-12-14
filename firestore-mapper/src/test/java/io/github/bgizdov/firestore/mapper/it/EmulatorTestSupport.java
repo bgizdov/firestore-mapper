@@ -57,7 +57,7 @@ public abstract class EmulatorTestSupport {
     }
 
     protected PersistenceService createService(final Firestore firestore) {
-        return PersistenceServiceFactory.create(firestore, "io.github.bgizdov.firestore.mapper.it.entity");
+        return PersistenceServiceFactory.create(firestore);
     }
 
     /** Returns the stored fields of the document read with the plain SDK, or null if it does not exist. */

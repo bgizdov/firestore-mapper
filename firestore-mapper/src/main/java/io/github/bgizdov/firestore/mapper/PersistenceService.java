@@ -3,6 +3,7 @@ package io.github.bgizdov.firestore.mapper;
 import com.google.cloud.firestore.DocumentSnapshot;
 import com.google.cloud.firestore.WriteResult;
 import io.github.bgizdov.firestore.mapper.metadata.Attribute;
+import io.github.bgizdov.firestore.mapper.metadata.AttributeValue;
 import io.github.bgizdov.firestore.mapper.metadata.RemoveAttribute;
 import io.github.bgizdov.firestore.mapper.metadata.SetAttribute;
 import io.github.bgizdov.firestore.mapper.metadata.UpdateAttribute;
@@ -22,10 +23,25 @@ import java.util.function.Function;
 @SuppressWarnings("unchecked")
 public interface PersistenceService {
 
+    /**
+     * Creates the document; it fails if one exists. Both times get the same value, a missing id is generated and
+     * stored in the {@code @Id} field, and a versioned entity gets the new version. Returns the entity with them: the
+     * same instance for a class, a new instance for a record (the record passed in is not changed).
+     */
     <T> T create(T entity);
 
+    /**
+     * Merges each entity into its document. The update time is stamped and a null {@code @CreateTime} is left out. A
+     * class gets the update time, and a versioned class its new version, in place; a record is not changed, so a
+     * versioned record must be read again before its next write.
+     */
     <T> List<WriteResult> set(T... entities);
 
+    /**
+     * Writes one stored field of the entity. The update time is stamped like {@link #set(Object[])} does: in place for
+     * a class and in the written map for a record, but only the one attribute is written, so the update time reaches the
+     * document only when the attribute is the update time itself.
+     */
     <T> WriteResult set(T entity, Attribute<T, ?> attribute);
 
     <T> WriteResult set(SetAttribute<T> setAttribute);
@@ -37,14 +53,34 @@ public interface PersistenceService {
     WriteResult updateFields(String path, String field, Object value);
 
     /**
-     * Update multiple fields atomically using a custom document path.
+     * Update multiple fields atomically using a custom document path. The path is used literally: no
+     * collection prefix is added. To have the prefix applied, use {@link #updateFields(List, Map)}.
      * This is useful for subcollections where the path needs to be constructed manually.
-     * Field names will be automatically converted using the PropertyNamingStrategy (e.g., reactionsCount -> reactions_count).
+     * Field names are converted with the naming strategy of this service (e.g., reactionsCount -> reactions_count).
      * @param path Full document path (e.g. "fu_discussion/123/fu_post/456")
      * @param fields Map of field names (in Java camelCase) to values to update
      * @return WriteResult from the update operation
      */
     WriteResult updateFields(String path, Map<String, Object> fields);
+
+    /**
+     * Updates one field of the document named by its keys, building the path like {@code update(UpdateAttribute)}: the
+     * collection prefix and the parent layout apply, so a prefixed child is found under its prefixed
+     * parent. The field is a Java property name of {@code T}; it is translated with this service's naming strategy.
+     * Neither timestamp is written.
+     * Each name must be a stored property of {@code T}: the {@code @Version} property, a {@code @Transient}
+     * one, a name that is not a property and a dotted path are rejected with an {@code IllegalArgumentException}.
+     *
+     * @param keys the {@code @Id} and every {@code @Parent} / {@code @IdReference} value of the entity
+     * @return WriteResult from the update operation
+     */
+    <T> WriteResult updateFields(List<AttributeValue<T, ?>> keys, String field, Object value);
+
+    /**
+     * Updates several fields of the document named by its keys in one call. Same path and name rules as
+     * {@link #updateFields(List, String, Object)}; the map keys are Java property names of {@code T}.
+     */
+    <T> WriteResult updateFields(List<AttributeValue<T, ?>> keys, Map<String, Object> fields);
 
     <T> List<WriteResult> delete(T... entities);
 
@@ -88,8 +124,12 @@ public interface PersistenceService {
     <T> long count(Query<T> query);
 
     /**
-     * Sums a field by its stored name. See {@link #sum(Query, Attribute)} for the typed variant.
+     * Sums a field by its stored name.
+     *
+     * @deprecated the field name is used as it is, so it ignores the naming strategy and returns an untyped
+     *             {@code Object}; use {@link #sum(Query, Attribute)}
      */
+    @Deprecated
     <T> Object sum(Query<T> query, String field);
 
     /** Sum of a numeric attribute: a Long for integers, a Double otherwise, 0L when nothing matches. */
@@ -105,7 +145,4 @@ public interface PersistenceService {
      */
     @SuppressWarnings("unchecked")
     <T> AggregationResult aggregate(Query<T> query, Aggregation<T, ?>... aggregations);
-
-    static void init() {
-    }
 }

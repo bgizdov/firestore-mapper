@@ -48,17 +48,17 @@ class InstantMappingTest {
 
     @SuppressWarnings("unchecked")
     private static Map<String, Object> ser(Object o) {
-        return (Map<String, Object>) ClassMapper.serialize(o);
+        return (Map<String, Object>) ClassMapper.serialize(o, PropertyNamingStrategies.NONE);
     }
 
     @Test
     void instantIsWrittenAsTimestamp() {
-        assertEquals(STAMP, ClassMapper.serialize(INSTANT));
+        assertEquals(STAMP, ClassMapper.serialize(INSTANT, PropertyNamingStrategies.NONE));
     }
 
     @Test
     void instantIsReadFromTimestamp() {
-        Event e = NamingStrategyClassMapper.convertToCustomClass(Map.of("at", STAMP), Event.class, null);
+        Event e = NamingStrategyClassMapper.convertToCustomClass(Map.of("at", STAMP), Event.class, null, PropertyNamingStrategies.NONE);
         assertEquals(INSTANT, e.getAt());
     }
 
@@ -66,7 +66,7 @@ class InstantMappingTest {
     void instantIsReadFromDate() {
         Event e = NamingStrategyClassMapper.convertToCustomClass(
                 Map.of("at", java.util.Date.from(Instant.ofEpochSecond(1_700_000_000, 123_000_000))),
-                Event.class, null);
+                Event.class, null, PropertyNamingStrategies.NONE);
         assertEquals(Instant.ofEpochSecond(1_700_000_000, 123_000_000), e.getAt());
     }
 
@@ -76,7 +76,7 @@ class InstantMappingTest {
         Map<String, Object> out = ser(e);
         assertTrue(out.containsKey("at"));
         assertNull(out.get("at"));
-        Event back = NamingStrategyClassMapper.convertToCustomClass(out, Event.class, null);
+        Event back = NamingStrategyClassMapper.convertToCustomClass(out, Event.class, null, PropertyNamingStrategies.NONE);
         assertNull(back.getAt());
     }
 
@@ -88,7 +88,7 @@ class InstantMappingTest {
         Map<String, Object> out = ser(e);
         assertEquals(List.of(STAMP), out.get("list"));
         assertEquals(Map.of("k", STAMP), out.get("map"));
-        Event back = NamingStrategyClassMapper.convertToCustomClass(out, Event.class, null);
+        Event back = NamingStrategyClassMapper.convertToCustomClass(out, Event.class, null, PropertyNamingStrategies.NONE);
         assertEquals(List.of(INSTANT), back.getList());
         assertEquals(Map.of("k", INSTANT), back.getMap());
     }

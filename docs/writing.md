@@ -4,23 +4,24 @@
 
 | Method | Writes | Returns | Create time | Update time |
 | --- | --- | --- | --- | --- |
-| `create(entity)` | a new document | the entity | set | set |
-| `set(entities...)` | all fields, merged | `List<WriteResult>` | set if the entity has none | set |
+| `create(entity)` | a new document | the entity (a new one for a record) | set | set |
+| `set(entities...)` | all fields, merged | `List<WriteResult>` | written only if the entity has one | set |
 | `setOverwrite(entities...)` | all fields, replacing the document | `List<WriteResult>` | set if the entity has none | set |
 | `set(entity, attribute)` | one field | `WriteResult` | not written | not written |
 | `set(SetAttribute)` | the listed fields | `WriteResult` | not written | set (see the note on naming strategies below) |
 | `update(UpdateAttribute)` | the listed fields | `WriteResult` | not written | set (see the note on naming strategies below) |
 | `updateFields(path, ...)` | the named fields | `WriteResult` | not written | not written |
+| `updateFields(keys, ...)` | the named fields | `WriteResult` | not written | not written |
 | `remove(RemoveAttribute)` | deletes the listed fields | `WriteResult` | not written | not written |
 | `delete(entities...)` | deletes documents | `List<WriteResult>` | - | - |
 
-Errors reported by Firestore are wrapped in a `PersistenceException`. An entity with a missing id or parent id fails earlier, with a different exception. A missing parent id fails with a `NullPointerException` before anything is sent, whose message names the field ("parent id cannot be null: parentId"). `set(SetAttribute)`, `update(UpdateAttribute)` and `remove` wrap it in a `PersistenceException`, and so does `writeInBatch`. A missing id on `set` or `delete` leaves the Firestore SDK to report the error.
+Errors reported by Firestore are wrapped in a `PersistenceException`. An entity with a missing id or parent id fails earlier, with a different exception. A missing parent id fails with a `NullPointerException` before anything is sent, whose message names the field ("parent id cannot be null: parentId"). `set(SetAttribute)`, `update(UpdateAttribute)`, `updateFields(keys, ...)` and `remove` wrap it in a `PersistenceException`, and so does `writeInBatch`. A missing id on `set` or `delete` leaves the Firestore SDK to report the error.
 
-**Naming strategies.** The attribute-based methods (`set(entity, attribute)`, `set(SetAttribute)`, `update(UpdateAttribute)` and `remove`) write under the stored name the naming strategy gives the field, in batches and transactions too. The same holds for the update time they write. A `ValuePath` and `updateFields(path, field, value)` are used as given, so pass the stored names there. See [naming and prefix](naming-and-prefix.md#places-that-do-not-use-the-strategy).
+**Naming strategies.** The attribute-based methods (`set(entity, attribute)`, `set(SetAttribute)`, `update(UpdateAttribute)` and `remove`) write under the stored name the naming strategy gives the field, in batches and transactions too. The same holds for the update time they write. A `ValuePath` and `updateFields(path, field, value)` are used as given, so pass the stored names there. `updateFields(keys, ...)` takes Java property names and translates them. See [naming and prefix](naming-and-prefix.md#places-that-do-not-use-the-strategy).
 
 ## `create`
 
-`create` writes a new document and returns the same entity.
+`create` writes a new document and returns the entity: the same instance for a class, a new one for a record.
 
 <!-- snippet: WritingExamples.java#create -->
 ```java
@@ -31,9 +32,11 @@ final Person created = service.create(person);
 final String generatedId = created.getPersonId();
 ```
 
-If the id is not set, Firestore generates one. It is set on the returned entity. The stored `personId` field stays `null`; the id is only in the document path.
+If the id is not set, Firestore generates one. It is stored in the `personId` field, like an id you set yourself, and it is set on the returned entity after the write succeeds.
 
 Both times get the same value. If a document with that id exists, `create` throws a `PersistenceException` and the stored document is not changed.
+
+A record entity cannot be changed, so for a record `create` returns a new record with the id and both times, and the record you passed stays as it was. Keep the returned one. See [records as entities](entities.md#records-as-entities).
 
 ## `set(T...)`
 
@@ -44,12 +47,12 @@ Both times get the same value. If a document with that id exists, `create` throw
 final Person person = new Person();
 person.setPersonId("p1");
 person.setName("Grace");
-final List<WriteResult> results = service.set(person); // age is written as null
+final List<WriteResult> results = service.set(person); // age is written as null, the create time is left out
 ```
 
-A field that is `null` in the entity is written as `null`. Here the stored `age` becomes `null`, even if it was 30 before.
+`set` saves the whole state of the entity, so a field that is `null` in the entity is written as `null`. Here the stored `age` becomes `null`, even if it was 30 before. To change some fields and leave the rest alone, use `set(entity, attribute)` or `set(SetAttribute)`.
 
-`set` sets the update time. It sets the create time too when the entity has no create time. Because a fresh entity has none, `set` normally replaces the stored create time with the new time. To keep the stored create time, load the entity first and pass that one in.
+`set` sets the update time, on the entity and in the document. A record is not changed: the update time goes only into the document. It never invents a create time: when the entity's `@CreateTime` field is `null`, the key is left out of the write, so the merge keeps the stored value. A document that `set` creates therefore has no create time. Use `create` for that, or give the entity a create time yourself. An entity you loaded carries its create time, and `set` writes it back unchanged. The same holds for `set` in batches and transactions, and for versioned entities.
 
 ## `setOverwrite`
 
@@ -63,7 +66,7 @@ person.setName("Grace");
 final List<WriteResult> results = service.setOverwrite(person);
 ```
 
-Unset fields are stored as `null`. The times behave as in `set`: the update time is always set, and the create time is set when the entity has none.
+Unset fields are stored as `null`. The update time is always set. Because the document is replaced, a missing create time cannot be left to a merge, so `setOverwrite` sets it when the entity has none. Versioned entities are not supported: it throws an `UnsupportedOperationException`, use `set`.
 
 ## `set(T, Attribute)`
 
@@ -131,7 +134,38 @@ With `update`, a map entry or a `ValuePath` writes the whole top-level field, so
 
 ## `updateFields`
 
-`updateFields` works on a document path, with no entity or metadata class. Use it for sub-collection documents whose path you build yourself, or when you only have field names. The path is used as given. The collection prefix is not added, so with a prefix pass the prefixed path, for example `fu_person/p1`.
+`updateFields` changes named fields of one document, without loading or passing the entity. It comes in two forms: by key and by path.
+
+### By key
+
+`updateFields(keys, ...)` takes the keys of the document, the `@Id` and every `@Parent` and `@IdReference` value, as a list of `AttributeValue`s. It builds the path the same way `update(UpdateAttribute)` does, so the collection prefix applies and a prefixed child is found under its prefixed parent, at any depth.
+
+<!-- snippet: WritingExamples.java#update-fields-keys -->
+```java
+final List<AttributeValue<Employee, ?>> keys = Arrays.asList(
+    AttributeValue.of(Employee_.personId, "p1"),
+    AttributeValue.of(Employee_.employeeId, "e1"));
+final WriteResult result = service.updateFields(keys, "salary", 1600);
+```
+
+With a map, several fields are written in one call:
+
+<!-- snippet: WritingExamples.java#update-fields-keys-map -->
+```java
+final List<AttributeValue<Employee, ?>> keys = Arrays.asList(
+    AttributeValue.of(Employee_.personId, "p1"),
+    AttributeValue.of(Employee_.employeeId, "e1"));
+final Map<String, Object> fields = new HashMap<>();
+fields.put("salary", 1700);
+fields.put("joiningDate", new Date());
+final WriteResult result = service.updateFields(keys, fields);
+```
+
+The field names are Java property names of the entity class. Each one is translated with the property naming strategy, so with a snake-case strategy `joiningDate` is written as `joining_date`, and the value is converted the way `set(entity)` converts it. Each name must be a stored property of the class. The `@Version` property, a `@Transient` property, a name that is not a property (a typo) and a dotted path such as `phoneNumbers.home` are rejected with an `IllegalArgumentException` that names the field, before anything is sent. To change one key of a map, put the whole map in the field. Missing keys fail the same way `update(UpdateAttribute)` does: an absent parent id, or an absent `@Id`, is a `PersistenceException`. A document that does not exist is a `PersistenceException` too, as with every `updateFields`. Neither the create time nor the update time is changed. In a transaction or a batch the same overload is `update(keys, field, value)`; see [transactions and batches](transactions-and-batches.md).
+
+### By path
+
+`updateFields(path, ...)` works on a document path, with no entity or metadata class. Use it for documents whose path you build yourself, or when you only have field names. The path is used as given. The collection prefix is not added, so with a prefix pass the prefixed path, for example `fu_person/p1/fu_employee/e1`.
 
 <!-- snippet: WritingExamples.java#update-fields -->
 ```java
@@ -188,15 +222,15 @@ A field with `@Version` (type `Instant` or `Timestamp`) holds the update time of
 
 For an entity with a version:
 
-- `create` works as usual and sets the version from the write result.
-- `set(entity...)` and `set(entity, attribute)` become an update of the full map that fails if the document changed since it was read. Null fields are written as explicit nulls. An update replaces each top-level field, so a nested map is replaced, not merged as in a plain `set`. The version is refreshed after the write.
+- `create` works as usual and sets the version from the write result. For a record, the returned record carries it.
+- `set(entity...)` and `set(entity, attribute)` become an update of the full map that fails if the document changed since it was read. Null fields are written as explicit nulls, except a null create time, which is left out as in a plain `set`. An update replaces each top-level field, so a nested map is replaced, not merged as in a plain `set`. The version of a class is refreshed after the write. A record cannot be refreshed: it keeps the version it was read with, so read it again before its next write, or that write throws an `OptimisticLockException`.
 - `set(entity, attribute)` on an attribute that is not stored (for example the version itself) throws an `IllegalArgumentException`.
 - `delete` fails if the document changed or is gone. It does not refresh the version.
 - `setOverwrite` throws an `UnsupportedOperationException`.
 - A `null` version on `set` or `delete` throws an `IllegalStateException`: "`<Class> <path>` has no version: read it first, or use create".
 - If the document changed or was deleted since the read, an `OptimisticLockException` is thrown: "Document(s) `<paths>` changed or deleted since read".
 
-The attribute-only writes (`set(SetAttribute)`, `update(UpdateAttribute)`, `remove` and `updateFields`) carry no entity and stay unconditional.
+The attribute-only writes (`set(SetAttribute)`, `update(UpdateAttribute)`, `remove` and both `updateFields` forms) carry no entity and stay unconditional.
 
 <!-- snippet: WritingExamples.java#version -->
 ```java

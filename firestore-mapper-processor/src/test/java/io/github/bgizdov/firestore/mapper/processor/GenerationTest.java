@@ -70,13 +70,13 @@ class GenerationTest {
             @Metadata(Employee.class)
             public final class Employee_ {
 
-                public static volatile Attribute<Employee, String> employeeId;
-                public static volatile Attribute<Employee, String> personId;
-                public static volatile Attribute<Employee, Date> joiningDate;
-                public static volatile Attribute<Employee, Integer> salary;
-                public static volatile MapAttribute<Employee, String, String> phoneNumbers;
-                public static volatile Attribute<Employee, Date> modifiedDate;
-                public static volatile Attribute<Employee, Instant> version;
+                public static final Attribute<Employee, String> employeeId;
+                public static final Attribute<Employee, String> personId;
+                public static final Attribute<Employee, Date> joiningDate;
+                public static final Attribute<Employee, Integer> salary;
+                public static final MapAttribute<Employee, String, String> phoneNumbers;
+                public static final Attribute<Employee, Date> modifiedDate;
+                public static final Attribute<Employee, Instant> version;
 
                 static {
                     employeeId = Attributes.attribute(Employee.class, "employeeId");
@@ -124,7 +124,7 @@ class GenerationTest {
 
         for (String name : List.of("employeeId", "personId", "joiningDate", "salary", "phoneNumbers", "modifiedDate", "version")) {
             final Field field = metadata.getDeclaredField(name);
-            assertThat(field.getModifiers()).isEqualTo(Modifier.PUBLIC | Modifier.STATIC | Modifier.VOLATILE);
+            assertThat(field.getModifiers()).isEqualTo(Modifier.PUBLIC | Modifier.STATIC | Modifier.FINAL);
             final Attribute<?, ?> attribute = (Attribute<?, ?>) field.get(null);
             assertThat(attribute).as(name).isNotNull();
             assertThat(attribute.getField()).isEqualTo(employee.getDeclaredField(name));
@@ -133,6 +133,90 @@ class GenerationTest {
         }
         assertThat(metadata.getDeclaredField("phoneNumbers").get(null)).isInstanceOf(MapAttribute.class);
         assertThat(metadata.getDeclaredField("salary").get(null)).isNotInstanceOf(MapAttribute.class);
+    }
+
+    static final String NOTE = """
+            package com.example;
+
+            import io.github.bgizdov.firestore.mapper.entity.CreateTime;
+            import io.github.bgizdov.firestore.mapper.entity.Entity;
+            import io.github.bgizdov.firestore.mapper.entity.Id;
+            import io.github.bgizdov.firestore.mapper.entity.Parent;
+            import io.github.bgizdov.firestore.mapper.entity.Version;
+
+            import java.time.Instant;
+            import java.util.Date;
+            import java.util.List;
+            import java.util.Map;
+
+            @Entity("notes")
+            public record Note(@Id String id, @Parent(Person.class) String personId, int stars, List<String> tags,
+                               Map<String, Long> counts, @CreateTime Date created, @Version Instant version) {
+                public static final String COLLECTION = "notes";
+
+                public Note {
+                    tags = tags == null ? null : List.copyOf(tags);
+                }
+            }
+            """;
+
+    static final String NOTE_METADATA = """
+            package com.example;
+
+            import io.github.bgizdov.firestore.mapper.metadata.Attribute;
+            import io.github.bgizdov.firestore.mapper.metadata.Attributes;
+            import io.github.bgizdov.firestore.mapper.metadata.MapAttribute;
+            import io.github.bgizdov.firestore.mapper.metadata.Metadata;
+            import java.time.Instant;
+            import java.util.Date;
+            import java.util.List;
+            import javax.annotation.processing.Generated;
+
+            @Generated("io.github.bgizdov.firestore.mapper.processor.MetadataGenerator")
+            @Metadata(Note.class)
+            public final class Note_ {
+
+                public static final Attribute<Note, String> id;
+                public static final Attribute<Note, String> personId;
+                public static final Attribute<Note, Integer> stars;
+                public static final Attribute<Note, List<String>> tags;
+                public static final MapAttribute<Note, String, Long> counts;
+                public static final Attribute<Note, Date> created;
+                public static final Attribute<Note, Instant> version;
+
+                static {
+                    id = Attributes.attribute(Note.class, "id");
+                    personId = Attributes.attribute(Note.class, "personId");
+                    stars = Attributes.attribute(Note.class, "stars");
+                    tags = Attributes.attribute(Note.class, "tags");
+                    counts = Attributes.mapAttribute(Note.class, "counts");
+                    created = Attributes.attribute(Note.class, "created");
+                    version = Attributes.attribute(Note.class, "version");
+                }
+
+                private Note_() {
+                }
+            }
+            """;
+
+    @Test
+    void aRecordEntityGetsAnAttributePerComponent() throws Exception {
+        final InMemoryCompiler.Result result = InMemoryCompiler.create()
+                .source("com.example.Person", PERSON)
+                .source("com.example.Note", NOTE)
+                .compile();
+
+        assertThat(result.success()).as(result.toString()).isTrue();
+        assertThat(result.diagnostics()).as(result.toString()).isEmpty();
+        assertThat(result.generated("com.example.Note_")).isEqualTo(NOTE_METADATA);
+        final ClassLoader loader = result.classLoader();
+        final Class<?> note = loader.loadClass("com.example.Note");
+        final Class<?> metadata = loader.loadClass("com.example.Note_");
+        for (String name : List.of("id", "personId", "stars", "tags", "counts", "created", "version")) {
+            final Attribute<?, ?> attribute = (Attribute<?, ?>) metadata.getDeclaredField(name).get(null);
+            assertThat(attribute.getField()).isEqualTo(note.getDeclaredField(name));
+            assertThat(attribute.getDeclaringType()).isEqualTo(note);
+        }
     }
 
     @Test
@@ -403,11 +487,11 @@ class GenerationTest {
         assertThat(result.generatedSources()).containsOnlyKeys("com.example.Outer_Inner_", "com.example.Outer_Inner_Deep_");
         assertThat(result.generated("com.example.Outer_Inner_"))
                 .contains("@Metadata(Outer.Inner.class)\npublic final class Outer_Inner_ {\n")
-                .contains("public static volatile Attribute<Outer.Inner, String> id;\n")
+                .contains("public static final Attribute<Outer.Inner, String> id;\n")
                 .contains("id = Attributes.attribute(Outer.Inner.class, \"id\");\n")
                 .contains("private Outer_Inner_() {\n");
         assertThat(result.generated("com.example.Outer_Inner_Deep_"))
-                .contains("public static volatile Attribute<Outer.Inner.Deep, String> id;\n");
+                .contains("public static final Attribute<Outer.Inner.Deep, String> id;\n");
         final Object id = result.classLoader().loadClass("com.example.Outer_Inner_Deep_").getField("id").get(null);
         assertThat(((Attribute<?, ?>) id).getDeclaringType().getName()).isEqualTo("com.example.Outer$Inner$Deep");
     }
@@ -636,7 +720,7 @@ class GenerationTest {
     }
 
     static List<String> attributeLines(final String source) {
-        final Matcher matcher = Pattern.compile("public static volatile (.+);").matcher(source);
+        final Matcher matcher = Pattern.compile("public static final (.+);").matcher(source);
         final List<String> lines = new java.util.ArrayList<>();
         while (matcher.find()) {
             lines.add(matcher.group(1));

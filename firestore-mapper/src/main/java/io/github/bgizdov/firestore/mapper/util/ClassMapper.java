@@ -27,8 +27,12 @@ public class ClassMapper {
         return (BeanMapper<T>) mappers.get(clazz);
     }
 
+    /**
+     * Converts a value to the form Firestore stores. Bean and record property names are written
+     * with {@code namingStrategy}; enum values are written as the constant's Java name.
+     */
     @SuppressWarnings("unchecked")
-    public static <T> Object serialize(T o) {
+    public static <T> Object serialize(final T o, final PropertyNamingStrategy namingStrategy) {
         if (o == null) {
             return null;
         } else if (o instanceof Number) {
@@ -54,7 +58,7 @@ public class ClassMapper {
                 Object key = entry.getKey();
                 if (key instanceof String) {
                     String keyString = (String) key;
-                    result.put(keyString, serialize(entry.getValue()));
+                    result.put(keyString, serialize(entry.getValue(), namingStrategy));
                 } else {
                     throw new EntityDeclarationException("Maps with non-string keys are not supported");
                 }
@@ -65,7 +69,7 @@ public class ClassMapper {
                 List<Object> list = (List<Object>) o;
                 List<Object> result = new ArrayList<>(list.size());
                 for (Object value : list) {
-                    result.add(serialize(value));
+                    result.add(serialize(value, namingStrategy));
                 }
                 return result;
             } else {
@@ -96,11 +100,11 @@ public class ClassMapper {
                 || o instanceof Value) {
             return o;
         } else if (o instanceof Record) {
-            return RecordMapper.serialize((Record) o);
+            return RecordMapper.serialize((Record) o, namingStrategy);
         } else {
             Class<T> clazz = (Class<T>) o.getClass();
             BeanMapper<T> mapper = getBeanMapper(clazz);
-            return mapper.serialize(o);
+            return mapper.serialize(o, namingStrategy);
         }
     }
 }

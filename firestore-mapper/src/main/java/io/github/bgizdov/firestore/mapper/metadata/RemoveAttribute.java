@@ -33,7 +33,7 @@ public final class RemoveAttribute<T> {
     }
 
     public RemoveAttribute<T> remove(final Attribute<T, ?> attribute) {
-        attributesToDelete.add(attribute);
+        attributesToDelete.add(Attributes.requireFilled(attribute));
         return this;
     }
 

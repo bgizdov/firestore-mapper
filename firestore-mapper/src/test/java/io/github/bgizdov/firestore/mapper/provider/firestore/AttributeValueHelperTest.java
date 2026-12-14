@@ -1,11 +1,9 @@
 package io.github.bgizdov.firestore.mapper.provider.firestore;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertIterableEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.google.cloud.firestore.FieldPath;
 import com.google.common.collect.Lists;
@@ -17,13 +15,15 @@ import io.github.bgizdov.firestore.mapper.entity.TestClass;
 import io.github.bgizdov.firestore.mapper.entity.TestClass_;
 import io.github.bgizdov.firestore.mapper.it.entity.Money;
 import io.github.bgizdov.firestore.mapper.it.entity.Product;
+import io.github.bgizdov.firestore.mapper.it.entity.Note;
+import io.github.bgizdov.firestore.mapper.it.entity.Note_;
 import io.github.bgizdov.firestore.mapper.it.entity.Product_;
-import io.github.bgizdov.firestore.mapper.exception.PersistenceException;
+import io.github.bgizdov.firestore.mapper.it.entity.VersionedNote;
+import io.github.bgizdov.firestore.mapper.it.entity.VersionedNote_;
 import io.github.bgizdov.firestore.mapper.metadata.AttributeValue;
-import io.github.bgizdov.firestore.mapper.metadata.MetadataProcessor;
 import io.github.bgizdov.firestore.mapper.metadata.ValuePath;
-import io.github.bgizdov.firestore.mapper.util.ClassMapper;
 import io.github.bgizdov.firestore.mapper.util.PropertyNamingStrategies;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Date;
 import java.util.ArrayList;
@@ -31,63 +31,19 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.apache.commons.lang3.RandomStringUtils;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class AttributeValueHelperTest {
 
     private AttributeValueHelper attributeValueHelper;
-
-    /**
-     * The mapping of a class is cached for the JVM with the strategy current when it is built.
-     * SnakeCaseClass (used only here) is built with SNAKE_CASE, TestClass with the default NONE.
-     */
-    @BeforeAll
-    static void buildMappings() {
-        MetadataProcessor.init("io.github.bgizdov.firestore.mapper.entity");
-        EntityHelper.INSTANCE.setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE);
-        ClassMapper.getBeanMapper(SnakeCaseClass.class);
-        EntityHelper.INSTANCE.setPropertyNamingStrategy(null);
-        ClassMapper.getBeanMapper(TestClass.class);
-        ClassMapper.getBeanMapper(TemporalClass.class);
-    }
+    /** A helper of a service configured with SNAKE_CASE. */
+    private AttributeValueHelper snake;
 
     @BeforeEach
     void setUp() {
-        attributeValueHelper = new AttributeValueHelper();
-        MetadataProcessor.init("io.github.bgizdov.firestore.mapper.entity");
-    }
-
-    @AfterEach
-    void resetNamingStrategy() {
-        EntityHelper.INSTANCE.setPropertyNamingStrategy(null);
-    }
-
-    @Test
-    void shouldCreateEntityForGivenAttributeValues() {
-
-        final String id = RandomStringUtils.randomAlphanumeric(3);
-        final String value = RandomStringUtils.randomAlphanumeric(5);
-        final TestClass testEntity = attributeValueHelper.createEntity(AttributeValue
-                .with(TestClass_.testId, id)
-                .with(TestClass_.testValue, value)
-                .build());
-
-        assertNotNull(testEntity);
-        assertEquals(id, testEntity.getTestId());
-        assertEquals(value, testEntity.getTestValue());
-        assertNull(testEntity.getTestMap());
-    }
-
-    @Test
-    void shouldThrowExceptionWhenCreateEntityForGivenAttributeValuesWithoutId() {
-
-        final String value = RandomStringUtils.randomAlphanumeric(5);
-        assertThrows(PersistenceException.class, () -> attributeValueHelper.createEntity(AttributeValue
-                .with(TestClass_.testValue, value)
-                .build()));
+        attributeValueHelper = new AttributeValueHelper(PropertyNamingStrategies.NONE);
+        snake = new AttributeValueHelper(PropertyNamingStrategies.SNAKE_CASE);
     }
 
     @Test
@@ -124,25 +80,24 @@ class AttributeValueHelperTest {
     }
 
     @Test
-    void shouldTranslateFieldPathsWithTheMappingStrategy() {
+    void shouldTranslateFieldPathsWithTheHelpersStrategy() {
         final List<AttributeValue<SnakeCaseClass, ?>> values = AttributeValue
                 .with(SnakeCaseClass_.displayName, "v")
                 .with(SnakeCaseClass_.someLabels, "someKey", "x")
                 .build();
 
-        // the current strategy is NONE; the mapping of SnakeCaseClass was built with SNAKE_CASE
         assertIterableEquals(Lists.newArrayList(FieldPath.of("display_name"), FieldPath.of("some_labels", "someKey")),
-                attributeValueHelper.getFieldPaths(values));
+                snake.getFieldPaths(values));
     }
 
     @Test
-    void shouldTranslateObjectMapKeysWithTheMappingStrategy() {
+    void shouldTranslateObjectMapKeysWithTheHelpersStrategy() {
         final List<AttributeValue<SnakeCaseClass, ?>> values = AttributeValue
                 .with(SnakeCaseClass_.displayName, "v")
                 .with(SnakeCaseClass_.someLabels, "someKey", "x")
                 .build();
 
-        final Map<String, Object> map = attributeValueHelper.convertToObjectMap(values);
+        final Map<String, Object> map = snake.convertToObjectMap(values);
 
         assertThat(map).containsOnlyKeys("display_name", "some_labels");
         assertThat(map.get("display_name")).isEqualTo("v");
@@ -151,7 +106,6 @@ class AttributeValueHelperTest {
 
     @Test
     void shouldConvertConvertedAttributeValue() {
-        MetadataProcessor.init("io.github.bgizdov.firestore.mapper.it.entity");
         final List<AttributeValue<Product, ?>> values = AttributeValue
                 .with(Product_.price, new Money(1234, "EUR"))
                 .with(Product_.regional, "de", new Money(300, "EUR"))
@@ -179,7 +133,7 @@ class AttributeValueHelperTest {
         final Date day = new java.util.GregorianCalendar(2020, java.util.Calendar.MARCH, 15, 13, 45, 59).getTime();
         final List<AttributeValue<SnakeCaseClass, ?>> values = AttributeValue.with(SnakeCaseClass_.birthDay, day).build();
 
-        final Map<String, Object> map = attributeValueHelper.convertToObjectMap(values);
+        final Map<String, Object> map = snake.convertToObjectMap(values);
 
         assertThat(map).containsOnlyKeys("birth_day");
         assertThat(map.get("birth_day")).isEqualTo(new java.util.GregorianCalendar(2020, java.util.Calendar.MARCH, 15).getTime());
@@ -220,25 +174,52 @@ class AttributeValueHelperTest {
     }
 
     @Test
-    void shouldTranslateStoredNameWithTheMappingStrategy() {
-        assertThat(attributeValueHelper.storedName(SnakeCaseClass.class, "lastModified")).isEqualTo("last_modified");
+    void shouldTranslateStoredNameWithTheHelpersStrategy() {
+        assertThat(snake.storedName(SnakeCaseClass.class, "lastModified")).isEqualTo("last_modified");
+        assertThat(attributeValueHelper.storedName(SnakeCaseClass.class, "lastModified")).isEqualTo("lastModified");
     }
 
-    /**
-     * set(entity, attribute) serializes the entity with its cached mapping. Every attribute-based
-     * name must agree with that mapping, even if the strategy changed after it was built.
-     */
+    /** Two services with different strategies write one class under the names of their own strategy. */
     @Test
-    void shouldIgnoreAStrategySetAfterTheMappingWasBuilt() {
-        EntityHelper.INSTANCE.setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE);
+    void oneClassGetsTheNamesOfEachHelpersStrategy() {
         final List<AttributeValue<TestClass, ?>> values = AttributeValue
                 .with(TestClass_.testValue, "v")
                 .with(TestClass_.testMap, "someKey", "x")
                 .build();
 
+        assertIterableEquals(Lists.newArrayList(FieldPath.of("test_value"), FieldPath.of("test_map", "someKey")),
+                snake.getFieldPaths(values));
+        assertThat(snake.convertToObjectMap(values)).containsOnlyKeys("test_value", "test_map");
         assertIterableEquals(Lists.newArrayList(FieldPath.of("testValue"), FieldPath.of("testMap", "someKey")),
                 attributeValueHelper.getFieldPaths(values));
         assertThat(attributeValueHelper.convertToObjectMap(values)).containsOnlyKeys("testValue", "testMap");
-        assertThat(attributeValueHelper.storedName(TestClass.class, "testValue")).isEqualTo("testValue");
+    }
+
+    @Test
+    void keyBasedFieldsAreTranslatedWithTheHelpersStrategy() {
+        final List<AttributeValue<TestClass, ?>> keys = AttributeValue.with(TestClass_.testId, "t1").build();
+
+        assertThat(snake.storedFields(keys, Map.of("testValue", "v"))).containsOnlyKeys("test_value");
+        assertThat(attributeValueHelper.storedFields(keys, Map.of("testValue", "v"))).containsOnlyKeys("testValue");
+    }
+
+    @Test
+    void keyBasedFieldsRejectNamesThatAreNotStoredProperties() {
+        final List<AttributeValue<Note, ?>> noteKeys = AttributeValue.with(Note_.id, "n1").build();
+        final List<AttributeValue<VersionedNote, ?>> versionedKeys = AttributeValue.with(VersionedNote_.id, "n1").build();
+
+        assertThatThrownBy(() -> snake.storedFields(noteKeys, Map.of("scratch", "x")))
+            .isExactlyInstanceOf(IllegalArgumentException.class).hasMessageContaining("scratch");
+        assertThatThrownBy(() -> snake.storedFields(versionedKeys, Map.of("version", Instant.now())))
+            .isExactlyInstanceOf(IllegalArgumentException.class).hasMessageContaining("version");
+        assertThatThrownBy(() -> snake.storedFields(noteKeys, Map.of("noteTxt", "x")))
+            .isExactlyInstanceOf(IllegalArgumentException.class).hasMessageContaining("noteTxt");
+        assertThatThrownBy(() -> snake.storedFields(noteKeys, Map.of("tags.home", "x")))
+            .isExactlyInstanceOf(IllegalArgumentException.class).hasMessageContaining("tags.home");
+    }
+
+    @Test
+    void aHelperWithoutAStrategyIsRejected() {
+        assertThrows(NullPointerException.class, () -> new AttributeValueHelper(null));
     }
 }

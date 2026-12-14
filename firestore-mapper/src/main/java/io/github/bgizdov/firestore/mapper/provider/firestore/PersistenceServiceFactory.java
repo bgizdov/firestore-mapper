@@ -2,30 +2,22 @@ package io.github.bgizdov.firestore.mapper.provider.firestore;
 
 import com.google.cloud.firestore.Firestore;
 import io.github.bgizdov.firestore.mapper.PersistenceService;
-import io.github.bgizdov.firestore.mapper.metadata.MetadataProcessor;
-import io.github.bgizdov.firestore.mapper.util.PropertyNamingStrategy;
+
+import java.util.Objects;
 
 public final class PersistenceServiceFactory {
 
-    public static PersistenceService create(final Firestore firestore, final String... basePackages) {
-        MetadataProcessor.init(basePackages);
-        final PersistenceServiceImpl persistenceService = new PersistenceServiceImpl(firestore);
-        PersistenceService.init();
-        return persistenceService;
+    private PersistenceServiceFactory() {
     }
 
-    public static PersistenceService create(final Firestore firestore, PropertyNamingStrategy namingStrategy, final String... basePackages) {
-        MetadataProcessor.init(basePackages);
-        final PersistenceServiceImpl persistenceService = new PersistenceServiceImpl(firestore, namingStrategy);
-        PersistenceService.init();
-        return persistenceService;
+    /** A service with the default settings: no naming strategy and no collection prefix. */
+    public static PersistenceService create(final Firestore firestore) {
+        return create(firestore, PersistenceConfig.builder().build());
     }
 
-    public static PersistenceService create(final Firestore firestore, String collectionNamePrefix, PropertyNamingStrategy namingStrategy, final String... basePackages) {
-        MetadataProcessor.init(basePackages);
-        final PersistenceServiceImpl persistenceService = new PersistenceServiceImpl(firestore, namingStrategy, collectionNamePrefix);
-        PersistenceService.init();
-        return persistenceService;
+    /** A service with the given settings. */
+    public static PersistenceService create(final Firestore firestore, final PersistenceConfig config) {
+        Objects.requireNonNull(config, "config");
+        return new PersistenceServiceImpl(firestore, config);
     }
-
 }

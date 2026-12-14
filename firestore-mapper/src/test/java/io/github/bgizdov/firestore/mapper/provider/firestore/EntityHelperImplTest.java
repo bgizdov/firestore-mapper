@@ -14,7 +14,6 @@ import com.google.cloud.Timestamp;
 import java.time.Instant;
 import io.github.bgizdov.firestore.mapper.entity.TestChildClass_;
 import io.github.bgizdov.firestore.mapper.exception.PersistenceException;
-import io.github.bgizdov.firestore.mapper.metadata.MetadataProcessor;
 import io.github.bgizdov.firestore.mapper.metadata.SetAttribute;
 import lombok.Data;
 import org.apache.commons.lang3.RandomStringUtils;
@@ -28,22 +27,25 @@ import java.lang.reflect.Field;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Date;
+import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 class EntityHelperImplTest {
 
+    private static final EntityHelper HELPER = new EntityHelperImpl(PersistenceConfig.builder().build());
+
 
     @Test
     void shouldThrowIdValuesArePresent() {
         final EntityObject testObj = new EntityObject();
-        Assertions.assertThrows(PersistenceException.class, () -> EntityHelper.INSTANCE.validateIdsNotNull(testObj));
+        Assertions.assertThrows(PersistenceException.class, () -> HELPER.validateIdsNotNull(testObj));
         testObj.setId(RandomStringUtils.randomAlphanumeric(5));
-        Assertions.assertThrows(PersistenceException.class, () -> EntityHelper.INSTANCE.validateIdsNotNull(testObj));
+        Assertions.assertThrows(PersistenceException.class, () -> HELPER.validateIdsNotNull(testObj));
         testObj.setParentId(RandomStringUtils.randomAlphanumeric(5));
-        Assertions.assertThrows(PersistenceException.class, () -> EntityHelper.INSTANCE.validateIdsNotNull(testObj));
+        Assertions.assertThrows(PersistenceException.class, () -> HELPER.validateIdsNotNull(testObj));
         testObj.setSuperParentId(RandomStringUtils.randomAlphanumeric(5));
-        Assertions.assertDoesNotThrow(() -> EntityHelper.INSTANCE.validateIdsNotNull(testObj));
+        Assertions.assertDoesNotThrow(() -> HELPER.validateIdsNotNull(testObj));
     }
 
     @Test
@@ -52,7 +54,7 @@ class EntityHelperImplTest {
         parent.setId(RandomStringUtils.randomAlphanumeric(2));
         parent.setName(RandomStringUtils.randomAlphanumeric(3));
 
-        final String documentPath = EntityHelper.INSTANCE.getDocumentPath(parent);
+        final String documentPath = HELPER.getDocumentPath(parent);
 
         Assertions.assertEquals("super/" + parent.getId(), documentPath);
     }
@@ -65,7 +67,7 @@ class EntityHelperImplTest {
        object.setSuperParentId(RandomStringUtils.randomAlphanumeric(4));
        object.setValue(RandomStringUtils.randomAlphanumeric(4));
 
-        final String documentPath = EntityHelper.INSTANCE.getDocumentPath(object);
+        final String documentPath = HELPER.getDocumentPath(object);
 
         Assertions.assertEquals("super/" + object.getSuperParentId() + "/parent/" + object.getParentId() + "/obj/" + object.getId(),  documentPath);
     }
@@ -77,7 +79,7 @@ class EntityHelperImplTest {
        object.setParentId(RandomStringUtils.randomAlphanumeric(4));
        object.setName(RandomStringUtils.randomAlphanumeric(4));
 
-        final String documentPath = EntityHelper.INSTANCE.getDocumentPath(object);
+        final String documentPath = HELPER.getDocumentPath(object);
 
         Assertions.assertEquals("parent-ref/" + object.getParentId() + "/child/" + object.getId(),  documentPath);
     }
@@ -89,7 +91,7 @@ class EntityHelperImplTest {
        object.setParentId(RandomStringUtils.randomAlphanumeric(4));
        object.setName(RandomStringUtils.randomAlphanumeric(4));
 
-       Assertions.assertThrows(EntityDeclarationException.class, () -> EntityHelper.INSTANCE.getDocumentPath(object));
+       Assertions.assertThrows(EntityDeclarationException.class, () -> HELPER.getDocumentPath(object));
     }
 
 
@@ -102,7 +104,7 @@ class EntityHelperImplTest {
        object.setSuperParentId(RandomStringUtils.randomAlphanumeric(4));
        object.setValue(RandomStringUtils.randomAlphanumeric(4));
 
-        final String collectionPath = EntityHelper.INSTANCE.getCollectionPath(object);
+        final String collectionPath = HELPER.getCollectionPath(object);
 
         Assertions.assertEquals("super/" + object.getSuperParentId() + "/parent/" + object.getParentId() + "/obj" ,  collectionPath);
     }
@@ -112,7 +114,7 @@ class EntityHelperImplTest {
         final String id = RandomStringUtils.randomAlphanumeric(4);
         final EntityObject object = new EntityObject();
 
-        EntityHelper.INSTANCE.setId(object, id);
+        HELPER.setId(object, id);
 
         Assertions.assertEquals(id, object.getId());
     }
@@ -122,7 +124,7 @@ class EntityHelperImplTest {
         final EntityObject object = new EntityObject();
         object.setId(RandomStringUtils.randomAlphanumeric(5));
 
-        final String id = EntityHelper.INSTANCE.getId(object);
+        final String id = HELPER.getId(object);
 
         Assertions.assertEquals(id, object.getId());
     }
@@ -133,7 +135,7 @@ class EntityHelperImplTest {
 
         Assertions.assertNull(object.getCreated());
 
-        EntityHelper.INSTANCE.setCreateTime(object);
+        HELPER.setCreateTime(object);
 
         Assertions.assertNotNull(object.getCreated());
     }
@@ -144,7 +146,7 @@ class EntityHelperImplTest {
 
         Assertions.assertNull(object.getUpdateTime());
 
-        EntityHelper.INSTANCE.setUpdateTime(object);
+        HELPER.setUpdateTime(object);
 
         Assertions.assertNotNull(object.getUpdateTime());
     }
@@ -153,13 +155,13 @@ class EntityHelperImplTest {
     void shouldThrowExceptionWhenIdFieldsAreMissing() {
         final EntityObject entityObject = new EntityObject();
 
-        Assertions.assertThrows(PersistenceException.class, () ->EntityHelper.INSTANCE.validateIdsNotNull(entityObject));
+        Assertions.assertThrows(PersistenceException.class, () ->HELPER.validateIdsNotNull(entityObject));
         entityObject.setId(RandomStringUtils.randomAlphanumeric(4));
-        Assertions.assertThrows(PersistenceException.class, () ->EntityHelper.INSTANCE.validateIdsNotNull(entityObject));
+        Assertions.assertThrows(PersistenceException.class, () ->HELPER.validateIdsNotNull(entityObject));
         entityObject.setParentId(RandomStringUtils.randomAlphanumeric(4));
-        Assertions.assertThrows(PersistenceException.class, () ->EntityHelper.INSTANCE.validateIdsNotNull(entityObject));
+        Assertions.assertThrows(PersistenceException.class, () ->HELPER.validateIdsNotNull(entityObject));
         entityObject.setSuperParentId(RandomStringUtils.randomAlphanumeric(4));
-        Assertions.assertDoesNotThrow(() ->EntityHelper.INSTANCE.validateIdsNotNull(entityObject));
+        Assertions.assertDoesNotThrow(() ->HELPER.validateIdsNotNull(entityObject));
     }
 
     // Pins current 1.6.x behaviour that differs from the original documentation (bare @Parent + @IdReference).
@@ -169,7 +171,7 @@ class EntityHelperImplTest {
         object.setId("1");
         object.setParentId("2");
 
-        assertThatThrownBy(() -> EntityHelper.INSTANCE.getDocumentPath(object))
+        assertThatThrownBy(() -> HELPER.getDocumentPath(object))
                 .isExactlyInstanceOf(EntityDeclarationException.class)
                 .hasMessageContaining("Parent is missing either value/collection");
     }
@@ -180,7 +182,7 @@ class EntityHelperImplTest {
         object.setId("1");
         object.setParentId("2");
 
-        assertThat(EntityHelper.INSTANCE.getDocumentPath(object)).isEqualTo("super/2/dup/1");
+        assertThat(HELPER.getDocumentPath(object)).isEqualTo("super/2/dup/1");
     }
 
     @Test
@@ -197,7 +199,7 @@ class EntityHelperImplTest {
 
     @Test
     void shouldGetMappedCollection() {
-        final String mappedCollection = EntityHelper.INSTANCE.getMappedCollection(EntityObject.class);
+        final String mappedCollection = HELPER.getMappedCollection(EntityObject.class);
         Assertions.assertEquals("obj", mappedCollection);
     }
 
@@ -207,17 +209,16 @@ class EntityHelperImplTest {
         final EntityParent object = new EntityParent();
         object.setId("1");
 
-        assertThatThrownBy(() -> EntityHelper.INSTANCE.getDocumentPath(object))
+        assertThatThrownBy(() -> HELPER.getDocumentPath(object))
                 .isExactlyInstanceOf(NullPointerException.class)
                 .hasMessage("parent id cannot be null: parentId");
     }
 
     @Test
     void missingParentIdInTheKeysNamesTheField() {
-        MetadataProcessor.init("io.github.bgizdov.firestore.mapper.entity");
         final var keys = SetAttribute.Helper.getKeys(SetAttribute.withKeys(TestChildClass_.id, "c1"));
 
-        assertThatThrownBy(() -> EntityHelper.INSTANCE.getDocumentPath(keys))
+        assertThatThrownBy(() -> HELPER.getDocumentPath(keys))
                 .isExactlyInstanceOf(NullPointerException.class)
                 .hasMessage("parent id cannot be null: testId");
     }
@@ -227,10 +228,10 @@ class EntityHelperImplTest {
         final Account account = new Account();
         final Timestamp version = Timestamp.ofTimeSecondsAndNanos(1_700_000_000L, 123_000_000);
 
-        EntityHelper.INSTANCE.setVersion(account, version);
+        HELPER.setVersion(account, version);
 
         assertThat(account.getVersion()).isEqualTo(Instant.ofEpochSecond(1_700_000_000L, 123_000_000));
-        assertThat(EntityHelper.INSTANCE.getVersion(account)).contains(version);
+        assertThat(HELPER.getVersion(account)).contains(version);
     }
 
     @Test
@@ -238,29 +239,29 @@ class EntityHelperImplTest {
         final VersionedWithTimestamp entity = new VersionedWithTimestamp();
         final Timestamp version = Timestamp.ofTimeSecondsAndNanos(5, 6);
 
-        EntityHelper.INSTANCE.setVersion(entity, version);
+        HELPER.setVersion(entity, version);
 
         assertThat(entity.getVersion()).isEqualTo(version);
-        assertThat(EntityHelper.INSTANCE.getVersion(entity)).contains(version);
+        assertThat(HELPER.getVersion(entity)).contains(version);
     }
 
     @Test
     void getVersionEmptyWhenNull() {
-        assertThat(EntityHelper.INSTANCE.getVersion(new Account())).isEmpty();
-        assertThat(EntityHelper.INSTANCE.getVersion(new EntityObject())).isEmpty();
+        assertThat(HELPER.getVersion(new Account())).isEmpty();
+        assertThat(HELPER.getVersion(new EntityObject())).isEmpty();
     }
 
     @Test
     void setVersionOnUnversionedEntityIsIgnored() {
         final EntityObject entity = new EntityObject();
-        EntityHelper.INSTANCE.setVersion(entity, Timestamp.now());
+        HELPER.setVersion(entity, Timestamp.now());
         assertThat(entity.getValue()).isNull();
     }
 
     @Test
     void isVersioned() {
-        assertThat(EntityHelper.INSTANCE.isVersioned(Account.class)).isTrue();
-        assertThat(EntityHelper.INSTANCE.isVersioned(EntityObject.class)).isFalse();
+        assertThat(HELPER.isVersioned(Account.class)).isTrue();
+        assertThat(HELPER.isVersioned(EntityObject.class)).isFalse();
     }
 
     @Data
@@ -363,7 +364,7 @@ class EntityHelperImplTest {
 
     @Test
     void getCreateTimeIsEmptyWhenLocalDateTimeCreateTimeIsNull() {
-        assertThat(EntityHelper.INSTANCE.getCreateTime(new LocalDateTimeStamped())).isEmpty();
+        assertThat(HELPER.getCreateTime(new LocalDateTimeStamped())).isEmpty();
     }
 
     @Test
@@ -371,7 +372,7 @@ class EntityHelperImplTest {
         final LocalDateTimeStamped entity = new LocalDateTimeStamped();
         entity.setCreated(LocalDateTime.of(2020, 3, 15, 13, 45, 59));
 
-        assertThat(EntityHelper.INSTANCE.getCreateTime(entity))
+        assertThat(HELPER.getCreateTime(entity))
             .contains(Date.from(LocalDateTime.of(2020, 3, 15, 13, 45, 59).toInstant(ZoneOffset.UTC)));
     }
 
@@ -382,5 +383,49 @@ class EntityHelperImplTest {
         private String id;
         @CreateTime
         private LocalDateTime created;
+    }
+
+    @Entity("rec")
+    record RecordEntity(@Id String id, @Parent(EntityParent.class) String parentId,
+                        @IdReference(EntitySuperParent.class) String superParentId, String name,
+                        @CreateTime LocalDateTime created, @UpdateTime Date updated, @Version Instant version) {
+    }
+
+    private static RecordEntity recordEntity() {
+        return new RecordEntity("r1", "p1", "s1", "n", LocalDateTime.of(2020, 3, 15, 13, 45, 59), new Date(5L),
+                Instant.ofEpochSecond(3));
+    }
+
+    @Test
+    void aRecordIsReadLikeAClass() {
+        final RecordEntity entity = recordEntity();
+
+        assertThat(HELPER.getId(entity)).isEqualTo("r1");
+        assertThat(HELPER.getDocumentPath(entity)).isEqualTo("super/s1/parent/p1/rec/r1");
+        assertThat(HELPER.getCreateTime(entity))
+            .contains(Date.from(LocalDateTime.of(2020, 3, 15, 13, 45, 59).toInstant(ZoneOffset.UTC)));
+        assertThat(HELPER.getVersion(entity)).contains(Timestamp.ofTimeSecondsAndNanos(3, 0));
+        assertThat(HELPER.isVersioned(RecordEntity.class)).isTrue();
+        assertThat(HELPER.getAllRequiredIdFields(RecordEntity.class)).containsExactlyInAnyOrder("id", "superParentId");
+        Assertions.assertDoesNotThrow(() -> HELPER.validateIdsNotNull(entity));
+    }
+
+    @Test
+    void theMutatorsRejectARecord() {
+        final RecordEntity entity = recordEntity();
+        final List<Runnable> mutators = List.of(
+                () -> HELPER.setId(entity, "r2"),
+                () -> HELPER.setCreateTime(entity),
+                () -> HELPER.setCreateTime(entity, new Date()),
+                () -> HELPER.setUpdateTime(entity),
+                () -> HELPER.setUpdateTime(entity, new Date()),
+                () -> HELPER.setVersion(entity, Timestamp.now()));
+
+        for (final Runnable mutator : mutators) {
+            assertThatThrownBy(mutator::run)
+                    .isExactlyInstanceOf(UnsupportedOperationException.class)
+                    .hasMessage("record entities are immutable");
+        }
+        assertThat(entity).isEqualTo(recordEntity());
     }
 }

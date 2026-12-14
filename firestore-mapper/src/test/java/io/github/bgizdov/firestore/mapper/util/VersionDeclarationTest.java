@@ -141,7 +141,7 @@ class VersionDeclarationTest {
         account.setVersion(Instant.parse("2026-01-01T00:00:00Z"));
         account.setUpdated(new Date());
 
-        Map<String, Object> map = ClassMapper.getBeanMapper(Account.class).serialize(account);
+        Map<String, Object> map = ClassMapper.getBeanMapper(Account.class).serialize(account, PropertyNamingStrategies.NONE);
 
         assertFalse(map.containsKey("version"), map.toString());
         assertTrue(map.containsKey("owner"));
@@ -161,13 +161,13 @@ class VersionDeclarationTest {
         value.setId("x");
         value.setName("n");
         value.setVersion(Timestamp.ofTimeSecondsAndNanos(1, 2));
-        assertFalse(mapper.serialize(value).containsKey("version"));
+        assertFalse(mapper.serialize(value, PropertyNamingStrategies.NONE).containsKey("version"));
     }
 
     @Test
     void storedVersionKeyIsIgnoredOnRead() {
         Account account = NamingStrategyClassMapper.convertToCustomClass(
-                Map.of("owner", "ann", "version", "legacy"), Account.class, null);
+                Map.of("owner", "ann", "version", "legacy"), Account.class, null, PropertyNamingStrategies.NONE);
 
         assertEquals("ann", account.getOwner());
         assertEquals(null, account.getVersion());

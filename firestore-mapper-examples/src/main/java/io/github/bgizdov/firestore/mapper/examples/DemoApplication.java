@@ -26,7 +26,7 @@ public class DemoApplication {
     }
 
     public static DemoApplication createDemoApplication(final Firestore firestore) {
-        final PersistenceService persistenceService = PersistenceServiceFactory.create(firestore, "io.github.bgizdov.firestore.mapper.examples.entity");
+        final PersistenceService persistenceService = PersistenceServiceFactory.create(firestore);
         return new DemoApplication(persistenceService);
     }
 

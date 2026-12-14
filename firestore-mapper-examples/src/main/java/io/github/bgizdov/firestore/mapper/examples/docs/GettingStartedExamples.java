@@ -23,13 +23,6 @@ public class GettingStartedExamples {
         return service;
     }
 
-    public PersistenceService createServiceWithPackages(final Firestore firestore) {
-        // tag::create-service-packages[]
-        final PersistenceService service = PersistenceServiceFactory.create(firestore, "io.github.bgizdov.firestore.mapper.examples.entity");
-        // end::create-service-packages[]
-        return service;
-    }
-
     public Optional<Book> saveAndRead(final PersistenceService service) {
         // tag::create-and-find[]
         final Book book = new Book();

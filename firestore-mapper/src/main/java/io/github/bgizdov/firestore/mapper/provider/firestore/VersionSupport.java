@@ -6,13 +6,16 @@ import com.google.cloud.firestore.DocumentReference;
 import com.google.cloud.firestore.FieldPath;
 import com.google.cloud.firestore.Precondition;
 import com.google.cloud.firestore.UpdateBuilder;
+import com.google.cloud.Timestamp;
 import io.github.bgizdov.firestore.mapper.exception.OptimisticLockException;
+import io.github.bgizdov.firestore.mapper.util.ClassMapper;
 
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /** Helpers for writes of entities with a {@code @Version} field (optimistic locking). */
@@ -27,9 +30,14 @@ final class VersionSupport {
      * @throws IllegalStateException if the entity has no version
      */
     static Precondition precondition(final Object entity, final String documentPath) {
-        return Precondition.updatedAt(EntityHelper.INSTANCE.getVersion(entity)
+        return Precondition.updatedAt(version(entity)
                 .orElseThrow(() -> new IllegalStateException(entity.getClass().getSimpleName() + " "
                         + documentPath + " has no version: read it first, or use create")));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> Optional<Timestamp> version(final T entity) {
+        return ClassMapper.getBeanMapper((Class<T>) entity.getClass()).getVersionValue(entity);
     }
 
     /**

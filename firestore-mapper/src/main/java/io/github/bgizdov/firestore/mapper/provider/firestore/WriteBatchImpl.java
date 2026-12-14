@@ -18,8 +18,10 @@ import io.github.bgizdov.firestore.mapper.metadata.ValuePath;
 import io.github.bgizdov.firestore.mapper.transaction.WriteBatch;
 import io.github.bgizdov.firestore.mapper.util.BeanMapper;
 import io.github.bgizdov.firestore.mapper.util.ClassMapper;
+import io.github.bgizdov.firestore.mapper.util.PropertyNamingStrategy;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
@@ -32,59 +34,89 @@ public class WriteBatchImpl implements WriteBatch {
     private final UpdateBuilder updateBuilder;
     private final EntityHelper entityHelper;
     private final AttributeValueHelper attributeValueHelper;
+    private final PropertyNamingStrategy namingStrategy;
     /** Index of the next write in the commit's results. */
     private int writeCount;
-    /** Versioned entities created or set, by write index: their version is refreshed after commit. */
+    /** Versioned classes created or set, by write index: their version is refreshed after commit. */
     private final Map<Integer, Object> versionedByWrite = new HashMap<>();
     /** Document paths of the writes made under an update-time precondition. */
     private final List<String> versionedPaths = new ArrayList<>();
     /** The exception this batch raised for an entity it could not write with its version, if any. */
     private RuntimeException rejection;
 
-    WriteBatchImpl(final Firestore firestore, final UpdateBuilder updateBuilder) {
+    /** A batch that writes with the settings of the service that opened it. */
+    WriteBatchImpl(final Firestore firestore, final UpdateBuilder updateBuilder, final PersistenceConfig config) {
         this.firestore = firestore;
         this.updateBuilder = updateBuilder;
-        this.entityHelper = EntityHelperImpl.INSTANCE;
-        this.attributeValueHelper = new AttributeValueHelper();
+        this.entityHelper = new EntityHelperImpl(config);
+        this.namingStrategy = config.getNamingStrategy();
+        this.attributeValueHelper = new AttributeValueHelper(namingStrategy);
     }
 
     @Override
     public <T> T create(final T entity) {
         final CollectionReference collectionReference = getCollectionReference(entity);
         final String id = entityHelper.getId(entity);
-        entityHelper.setCreateTime(entity);
-        entityHelper.setUpdateTime(entity);
-        final DocumentReference document = id == null ? collectionReference.document() : collectionReference.document(id);
         final BeanMapper<T> beanMapper = ClassMapper.getBeanMapper(getBeanClass(entity));
+        final Map<String, Object> times = EntityWrites.createTimes(beanMapper, new Date());
+        EntityWrites.stampInPlace(beanMapper, entity, times);
+        final DocumentReference document = id == null ? collectionReference.document() : collectionReference.document(id);
 
-        updateBuilder.create(document, beanMapper.serialize(entity));
-        entityHelper.setId(entity, document.getId());
-        if (isVersioned(entity)) {
-            versionedByWrite.put(writeCount, entity);
+        updateBuilder.create(document, EntityWrites.forCreate(beanMapper, entity, namingStrategy,
+                id == null ? document.getId() : null, times));
+        // the id is needed inside the batch function (it names the document), so it is given when the write is queued;
+        // the version only exists after the commit, so a record, which cannot be changed then, gets none
+        final T created = EntityWrites.created(beanMapper, entity, times, document.getId(), null);
+        if (isVersioned(entity) && !beanMapper.isRecord()) {
+            versionedByWrite.put(writeCount, created);
         }
         writeCount++;
 
-        return entity;
+        return created;
     }
 
     @Override
     public <T> void set(final T entity) {
+        write(entity, false);
+    }
+
+    @Override
+    public <T> void setOverwrite(final T entity) {
+        write(entity, true);
+    }
+
+    private <T> void write(final T entity, final boolean overwrite) {
         final DocumentReference document = getDocumentReference(entity);
         final BeanMapper<T> beanMapper = ClassMapper.getBeanMapper(getBeanClass(entity));
+        if (overwrite && isVersioned(entity)) {
+            throw reject(new UnsupportedOperationException("setOverwrite cannot check @Version; use set"));
+        }
         if (isVersioned(entity)) {
             final String path = entityHelper.getDocumentPath(entity);
             final Precondition precondition = precondition(entity, path);
-            entityHelper.setUpdateTime(entity);
+            final Map<String, Object> times = EntityWrites.updateTimes(beanMapper, new Date());
+            EntityWrites.stampInPlace(beanMapper, entity, times);
             try {
-                VersionSupport.update(updateBuilder, document, beanMapper.serialize(entity), precondition);
+                VersionSupport.update(updateBuilder, document, EntityWrites.forSet(beanMapper, entity, namingStrategy, times),
+                        precondition);
             } catch (final IllegalStateException e) {
                 throw reject(e);
             }
-            versionedByWrite.put(writeCount, entity);
+            if (!beanMapper.isRecord()) {
+                // a record cannot get its new version: it is read again before its next write
+                versionedByWrite.put(writeCount, entity);
+            }
             versionedPaths.add(path);
+        } else if (overwrite) {
+            // replaces the document: the body is new, so a missing create time is stamped
+            final Map<String, Object> times = EntityWrites.overwriteTimes(beanMapper, entity, new Date());
+            EntityWrites.stampInPlace(beanMapper, entity, times);
+            updateBuilder.set(document, EntityWrites.serialize(beanMapper, entity, namingStrategy, times));
         } else {
-            entityHelper.setUpdateTime(entity);
-            updateBuilder.set(document, beanMapper.serialize(entity));
+            // merges into the document; a null create time is left out, so the stored one stays
+            final Map<String, Object> times = EntityWrites.updateTimes(beanMapper, new Date());
+            EntityWrites.stampInPlace(beanMapper, entity, times);
+            updateBuilder.set(document, EntityWrites.forSet(beanMapper, entity, namingStrategy, times), SetOptions.merge());
         }
         writeCount++;
     }
@@ -155,6 +187,13 @@ public class WriteBatchImpl implements WriteBatch {
     }
 
     @Override
+    public <T> void update(final List<AttributeValue<T, ?>> keys, final String field, final Object value) {
+        final DocumentReference document = firestore.document(entityHelper.getDocumentPath(keys));
+        updateBuilder.update(document, attributeValueHelper.storedFields(keys, Collections.singletonMap(field, value)));
+        writeCount++;
+    }
+
+    @Override
     public <T> void delete(final T entity) {
         final DocumentReference document = getDocumentReference(entity);
         if (isVersioned(entity)) {
@@ -182,7 +221,7 @@ public class WriteBatchImpl implements WriteBatch {
         return t != null && t == rejection;
     }
 
-    /** Sets the version of each versioned entity created or set from the commit's write results. */
+    /** Sets the version of each versioned class created or set from the commit's write results; records get none. */
     void applyVersions(final List<WriteResult> results) {
         versionedByWrite.forEach((index, entity) -> entityHelper.setVersion(entity, results.get(index).getUpdateTime()));
     }

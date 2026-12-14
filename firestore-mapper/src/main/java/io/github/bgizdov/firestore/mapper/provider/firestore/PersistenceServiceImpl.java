@@ -38,21 +38,21 @@ class PersistenceServiceImpl implements PersistenceService {
     private final Firestore firestore;
     private final EntityHelper entityHelper;
     private final AttributeValueHelper attributeValueHelper;
+    private final PersistenceConfig config;
+    private final PropertyNamingStrategy namingStrategy;
 
-    PersistenceServiceImpl(final Firestore firestore) {
+    /** A service with its own settings: nothing is shared with other services. */
+    PersistenceServiceImpl(final Firestore firestore, final PersistenceConfig config) {
         this.firestore = firestore;
-        this.entityHelper = EntityHelper.INSTANCE;
-        this.attributeValueHelper = new AttributeValueHelper();
+        this.config = config;
+        this.namingStrategy = config.getNamingStrategy();
+        this.entityHelper = new EntityHelperImpl(config);
+        this.attributeValueHelper = new AttributeValueHelper(namingStrategy);
     }
 
-    public PersistenceServiceImpl(Firestore firestore, PropertyNamingStrategy namingStrategy) {
-        this(firestore);
-        this.entityHelper.setPropertyNamingStrategy(namingStrategy);
-    }
-
-    public PersistenceServiceImpl(Firestore firestore, PropertyNamingStrategy namingStrategy, String entityPrefix) {
-        this(firestore, namingStrategy);
-        this.entityHelper.setCollectionNamePrefix(entityPrefix);
+    /** The settings of this service. */
+    PersistenceConfig getConfig() {
+        return config;
     }
 
     @Override
@@ -62,17 +62,16 @@ class PersistenceServiceImpl implements PersistenceService {
             final CollectionReference collectionReference = getCollectionReference(entity);
             final String id = entityHelper.getId(entity);
             final DocumentReference documentReference = id == null ? collectionReference.document() : collectionReference.document(id);
-            Date date = new Date();
-            entityHelper.setCreateTime(entity, date);
-            entityHelper.setUpdateTime(entity, date);
-
             final BeanMapper<T> beanMapper = ClassMapper.getBeanMapper(getClass(entity));
-            final WriteResult result = documentReference.create(beanMapper.serialize(entity)).get();
-            entityHelper.setId(entity, documentReference.getId());
-            if (entityHelper.isVersioned(getClass(entity))) {
-                entityHelper.setVersion(entity, result.getUpdateTime());
-            }
-            return entity;
+            final Map<String, Object> times = EntityWrites.createTimes(beanMapper, new Date());
+            EntityWrites.stampInPlace(beanMapper, entity, times);
+
+            final Map<String, Object> data = EntityWrites.forCreate(beanMapper, entity, namingStrategy,
+                    id == null ? documentReference.getId() : null, times);
+            final WriteResult result = documentReference.create(data).get();
+            // after the write succeeded: a class gets the id and version in place, a record is copied with them
+            return EntityWrites.created(beanMapper, entity, times, documentReference.getId(),
+                    entityHelper.isVersioned(getClass(entity)) ? result.getUpdateTime() : null);
         } catch (InterruptedException | ExecutionException e) {
             throw new PersistenceException(e);
         }
@@ -102,19 +101,24 @@ class PersistenceServiceImpl implements PersistenceService {
         for (T entity : entities) {
             final DocumentReference documentReference = getDocumentReference(entity);
             final BeanMapper<T> beanMapper = ClassMapper.getBeanMapper(getClass(entity));
-            Date date = new Date();
-            entityHelper.setUpdateTime(entity, date);
-            setCreateTimeOnUpdate(entity, date);
+            final Date date = new Date();
 
             if (preconditions.containsKey(entity)) {
                 // Versioned: update every top-level field if the document is unchanged since read
-                VersionSupport.update(batch, documentReference, beanMapper.serialize(entity), preconditions.get(entity));
+                final Map<String, Object> times = EntityWrites.updateTimes(beanMapper, date);
+                EntityWrites.stampInPlace(beanMapper, entity, times);
+                VersionSupport.update(batch, documentReference, EntityWrites.forSet(beanMapper, entity, namingStrategy, times),
+                        preconditions.get(entity));
             } else if (Objects.isNull(options)) {
-                // Overwrite the document
-                batch.set(documentReference, beanMapper.serialize(entity));
+                // Overwrite the document: the body is new, so a missing create time is stamped
+                final Map<String, Object> times = EntityWrites.overwriteTimes(beanMapper, entity, date);
+                EntityWrites.stampInPlace(beanMapper, entity, times);
+                batch.set(documentReference, EntityWrites.serialize(beanMapper, entity, namingStrategy, times));
             } else {
-                // Merge fields from new documents with existing document
-                batch.set(documentReference, beanMapper.serialize(entity), options);
+                // Merge into the existing document; a null create time is left out, so the stored one stays
+                final Map<String, Object> times = EntityWrites.updateTimes(beanMapper, date);
+                EntityWrites.stampInPlace(beanMapper, entity, times);
+                batch.set(documentReference, EntityWrites.forSet(beanMapper, entity, namingStrategy, times), options);
             }
 
         }
@@ -138,7 +142,8 @@ class PersistenceServiceImpl implements PersistenceService {
 
     /**
      * Commits the batch. A conflict maps to {@link io.github.bgizdov.firestore.mapper.exception.OptimisticLockException}
-     * only when the batch held a versioned write; after success each versioned entity gets its new version.
+     * only when the batch held a versioned write; after success each versioned class gets its new version. A record
+     * cannot be changed, so it keeps the version it was read with and must be read again before its next write.
      */
     private <T> List<WriteResult> commitVersioned(final com.google.cloud.firestore.WriteBatch batch,
                                                   final List<T> entities, final Map<T, Precondition> preconditions) {
@@ -149,7 +154,7 @@ class PersistenceServiceImpl implements PersistenceService {
             throw writeException(e, entities, preconditions);
         }
         for (int i = 0; i < entities.size(); i++) {
-            if (preconditions.containsKey(entities.get(i))) {
+            if (preconditions.containsKey(entities.get(i)) && !entities.get(i).getClass().isRecord()) {
                 entityHelper.setVersion(entities.get(i), results.get(i).getUpdateTime());
             }
         }
@@ -169,26 +174,13 @@ class PersistenceServiceImpl implements PersistenceService {
         return new PersistenceException(e);
     }
 
-    /**
-     * Set create time if document is created with set() method
-     * @param entity
-     * @param date
-     * @param <T>
-     */
-    private <T> void setCreateTimeOnUpdate(T entity, Date date) {
-        Optional<Date> createTimeOptional = entityHelper.getCreateTime(entity);
-        Optional<String> createTimeField = entityHelper.getCreateTimeFieldName(getClass(entity));
-        if (createTimeField.isPresent() && !createTimeOptional.isPresent()) {
-            entityHelper.setCreateTime(entity, date);
-        }
-    }
-
     @Override
     public <T> WriteResult set(final T entity, final Attribute<T, ?> attribute) {
+        Attributes.requireFilled(attribute);
         final DocumentReference documentReference = getDocumentReference(entity);
         final BeanMapper<T> beanMapper = ClassMapper.getBeanMapper(getClass(entity));
         // the merge field must match the key beanMapper.serialize writes
-        final List<String> fields = Lists.newArrayList(beanMapper.storedName(attribute.getName()));
+        final List<String> fields = Lists.newArrayList(beanMapper.storedName(attribute.getName(), namingStrategy));
         final boolean versioned = entityHelper.isVersioned(getClass(entity));
         if (versioned && !beanMapper.hasProperty(attribute.getName())) {
             throw new IllegalArgumentException(attribute.getName() + " is not a stored property of "
@@ -196,12 +188,11 @@ class PersistenceServiceImpl implements PersistenceService {
         }
         final Precondition precondition = versioned
                 ? VersionSupport.precondition(entity, entityHelper.getDocumentPath(entity)) : null;
-        Date date = new Date();
-        entityHelper.setUpdateTime(entity, date);
-        setCreateTimeOnUpdate(entity, date);
+        final Map<String, Object> times = EntityWrites.updateTimes(beanMapper, new Date());
+        EntityWrites.stampInPlace(beanMapper, entity, times);
+        final Map<String, Object> serialized = EntityWrites.serialize(beanMapper, entity, namingStrategy, times);
         if (versioned) {
             // the same single stored field the merge-field write would write
-            final Map<String, Object> serialized = beanMapper.serialize(entity);
             final Map<String, Object> data = new HashMap<>();
             fields.forEach(field -> data.put(field, serialized.get(field)));
             final com.google.cloud.firestore.WriteBatch batch = firestore.batch();
@@ -209,7 +200,7 @@ class PersistenceServiceImpl implements PersistenceService {
             return commitVersioned(batch, List.of(entity), Collections.singletonMap(entity, precondition)).get(0);
         }
         try {
-            return documentReference.set(beanMapper.serialize(entity), SetOptions.mergeFields(fields)).get();
+            return documentReference.set(serialized, SetOptions.mergeFields(fields)).get();
         } catch (InterruptedException | ExecutionException e) {
             throw new PersistenceException(e);
         }
@@ -290,20 +281,39 @@ class PersistenceServiceImpl implements PersistenceService {
     }
 
     @Override
+    public <T> WriteResult updateFields(final List<AttributeValue<T, ?>> keys, final String field, final Object value) {
+        return updateFields(keys, Collections.singletonMap(field, value));
+    }
+
+    @Override
+    public <T> WriteResult updateFields(final List<AttributeValue<T, ?>> keys, final Map<String, Object> fields) {
+        final DocumentReference document;
+        try {
+            document = firestore.document(entityHelper.getDocumentPath(keys));
+        } catch (final Exception e) {
+            throw new PersistenceException(e);
+        }
+        // a name that is not a stored property is the caller's mistake: IllegalArgumentException, not wrapped
+        final Map<String, Object> storedFields = attributeValueHelper.storedFields(keys, fields);
+        try {
+            return document.update(storedFields).get();
+        } catch (final Exception e) {
+            throw new PersistenceException(e);
+        }
+    }
+
+    @Override
     public WriteResult updateFields(final String path, final Map<String, Object> fields) {
         try {
             // Apply property naming strategy to convert field names (e.g., reactionsCount -> reactions_count)
             // and serialize nested objects with proper field name translation
             final Map<String, Object> translatedFields = new java.util.HashMap<>();
-            final PropertyNamingStrategy namingStrategy = entityHelper.getPropertyNamingStrategy();
 
             for (Map.Entry<String, Object> entry : fields.entrySet()) {
-                String translatedKey = namingStrategy != null
-                    ? namingStrategy.translate(entry.getKey())
-                    : entry.getKey();
+                String translatedKey = namingStrategy.translate(entry.getKey());
                 // Serialize the value to handle nested objects (e.g., List<Reaction>)
                 // This ensures nested objects also get their field names translated
-                Object serializedValue = ClassMapper.serialize(entry.getValue());
+                Object serializedValue = ClassMapper.serialize(entry.getValue(), namingStrategy);
                 translatedFields.put(translatedKey, serializedValue);
             }
 
@@ -340,16 +350,12 @@ class PersistenceServiceImpl implements PersistenceService {
     public <T> List<T> find(final Query<T> query) {
         try {
 
-            final ApiFuture<QuerySnapshot> querySnapshot = QueryAdapter.toFirebaseQuery(firestore, query).get();
+            final ApiFuture<QuerySnapshot> querySnapshot = QueryAdapter.toFirebaseQuery(firestore, query, config).get();
             final List<QueryDocumentSnapshot> documents = querySnapshot.get().getDocuments();
 
             return documents
                     .stream()
-                    .map(document -> {
-                        final T object = ClassMapperHelper.toObject(query.getResultType(), document);
-                        entityHelper.setId(object, document.getId());
-                        return object;
-                    })
+                    .map(document -> EntityReads.read(entityHelper, query.getResultType(), document, namingStrategy))
                     .collect(Collectors.toList());
         } catch (final Exception e) {
             throw new PersistenceException(e);
@@ -360,8 +366,8 @@ class PersistenceServiceImpl implements PersistenceService {
     public <R> List<R> find(final Projection<R> projection) {
         final ProjectionImpl<?, R> impl = (ProjectionImpl<?, R>) projection;
         try {
-            return impl.toFirestoreQuery(firestore).get().get().getDocuments().stream()
-                    .map(document -> ClassMapperHelper.toObject(impl.getResultType(), document))
+            return impl.toFirestoreQuery(firestore, config).get().get().getDocuments().stream()
+                    .map(document -> ClassMapperHelper.toObject(impl.getResultType(), document, namingStrategy))
                     .collect(Collectors.toList());
         } catch (final Exception e) {
             throw new PersistenceException(e);
@@ -390,31 +396,23 @@ class PersistenceServiceImpl implements PersistenceService {
 
     private <T> PageRequest<T> pageRequest(final Query<T> query, final int size) {
         final QueryBuilder<T> queryBuilder = (QueryBuilder<T>) query;
-        return new PageRequest<>(firestore, queryBuilder, queryBuilder.getSelectedFields(), document -> {
-            final T object = ClassMapperHelper.toObject(queryBuilder.getResultType(), document);
-            entityHelper.setId(object, document.getId());
-            return object;
-        }, size);
+        return new PageRequest<>(firestore, config, queryBuilder, queryBuilder.getSelectedFields(namingStrategy),
+                document -> EntityReads.read(entityHelper, queryBuilder.getResultType(), document, namingStrategy), size);
     }
 
     private <R> PageRequest<R> pageRequest(final Projection<R> projection, final int size) {
         final ProjectionImpl<?, R> impl = (ProjectionImpl<?, R>) projection;
-        return new PageRequest<>(firestore, impl.getQuery(), impl.getSelectedFields(),
-                document -> ClassMapperHelper.toObject(impl.getResultType(), document), size);
+        return new PageRequest<>(firestore, config, impl.getQuery(), impl.getSelectedFields(namingStrategy),
+                document -> ClassMapperHelper.toObject(impl.getResultType(), document, namingStrategy), size);
     }
 
     @Override
     public <T> Optional<T> findById(final Query<T> query) {
         try {
             final QueryBuilder<T> queryBuilder = (QueryBuilder<T>) query;
-            final DocumentReference document = firestore.document(queryBuilder.getPath());
+            final DocumentReference document = firestore.document(queryBuilder.resolvePath(config));
             final DocumentSnapshot documentSnapshot = document.get().get();
-            final T object = ClassMapperHelper.toObject(queryBuilder.getResultType(), documentSnapshot);
-            return Optional.ofNullable(object)
-                    .map(e -> {
-                        entityHelper.setId(e, documentSnapshot.getId());
-                        return e;
-                    });
+            return Optional.ofNullable(EntityReads.read(entityHelper, queryBuilder.getResultType(), documentSnapshot, namingStrategy));
         } catch (final Exception e) {
             throw new PersistenceException(e);
         }
@@ -424,7 +422,7 @@ class PersistenceServiceImpl implements PersistenceService {
     public <T> Optional<DocumentSnapshot> findSnapshotById(Query<T> query) {
         try {
             final QueryBuilder<T> queryBuilder = (QueryBuilder<T>) query;
-            final DocumentReference document = firestore.document(queryBuilder.getPath());
+            final DocumentReference document = firestore.document(queryBuilder.resolvePath(config));
             final DocumentSnapshot documentSnapshot = document.get().get();
             return Objects.isNull(documentSnapshot.getData()) ? Optional.empty() : Optional.of(documentSnapshot);
         } catch (final Exception e) {
@@ -441,7 +439,7 @@ class PersistenceServiceImpl implements PersistenceService {
             return firestore
                     .runTransaction(transaction -> {
                         functionReturned.set(false);
-                        final TransactionImpl transactionImpl = new TransactionImpl(firestore, transaction);
+                        final TransactionImpl transactionImpl = new TransactionImpl(firestore, transaction, config);
                         attempt.set(transactionImpl);
                         final T result = transactionConsumer.apply(transactionImpl);
                         functionReturned.set(true);
@@ -455,7 +453,7 @@ class PersistenceServiceImpl implements PersistenceService {
     @Override
     public List<WriteResult> writeInBatch(final Consumer<WriteBatch> batchConsumer) {
         final com.google.cloud.firestore.WriteBatch batch = firestore.batch();
-        final WriteBatchImpl writeBatch = new WriteBatchImpl(firestore, batch);
+        final WriteBatchImpl writeBatch = new WriteBatchImpl(firestore, batch, config);
         try {
             batchConsumer.accept(writeBatch);
         } catch (final Exception e) {
@@ -496,7 +494,7 @@ class PersistenceServiceImpl implements PersistenceService {
     @Override
     public <T> long count(Query<T> query) {
         try {
-            AggregateQuery aggregateQuery = QueryAdapter.toFirebaseQuery(firestore, query).count();
+            AggregateQuery aggregateQuery = QueryAdapter.toFirebaseQuery(firestore, query, config).count();
             final ApiFuture<AggregateQuerySnapshot> querySnapshot = aggregateQuery.get();
             return querySnapshot.get().getCount();
         } catch (final Exception e) {
@@ -505,9 +503,10 @@ class PersistenceServiceImpl implements PersistenceService {
     }
 
     @Override
+    @Deprecated
     public <T> Object sum(Query<T> query, String fieldName) {
         try {
-            AggregateQuery aggregateQuery = QueryAdapter.toFirebaseQuery(firestore, query).aggregate(AggregateField.sum(fieldName));
+            AggregateQuery aggregateQuery = QueryAdapter.toFirebaseQuery(firestore, query, config).aggregate(AggregateField.sum(fieldName));
             final ApiFuture<AggregateQuerySnapshot> querySnapshot = aggregateQuery.get();
             return querySnapshot.get().get(AggregateField.sum(fieldName));
         } catch (final Exception e) {
@@ -536,13 +535,13 @@ class PersistenceServiceImpl implements PersistenceService {
         final AggregationAccess access = AggregationAccess.Holder.get();
         try {
             final AggregateField[] fields = distinct.stream()
-                    .map(access::field).toArray(AggregateField[]::new);
-            final AggregateQuery aggregateQuery = QueryAdapter.toFirebaseQuery(firestore, query)
+                    .map(aggregation -> access.field(aggregation, namingStrategy)).toArray(AggregateField[]::new);
+            final AggregateQuery aggregateQuery = QueryAdapter.toFirebaseQuery(firestore, query, config)
                     .aggregate(fields[0], Arrays.copyOfRange(fields, 1, fields.length));
             final AggregateQuerySnapshot snapshot = aggregateQuery.get().get();
             final Map<Aggregation<?, ?>, Object> values = new LinkedHashMap<>();
             for (final Aggregation<?, ?> aggregation : distinct) {
-                values.put(aggregation, access.read(aggregation, snapshot));
+                values.put(aggregation, access.read(aggregation, snapshot, namingStrategy));
             }
             return access.result(values);
         } catch (final Exception e) {

@@ -4,9 +4,9 @@ import com.google.cloud.firestore.Firestore;
 import io.github.bgizdov.firestore.mapper.PersistenceService;
 import io.github.bgizdov.firestore.mapper.metadata.SetAttribute;
 import io.github.bgizdov.firestore.mapper.metadata.UpdateAttribute;
+import io.github.bgizdov.firestore.mapper.provider.firestore.PersistenceConfig;
 import io.github.bgizdov.firestore.mapper.provider.firestore.PersistenceServiceFactory;
 import io.github.bgizdov.firestore.mapper.util.PropertyNamingStrategies;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -15,18 +15,13 @@ import java.util.Map;
 import static io.github.bgizdov.firestore.mapper.provider.firestore.query.QueryBuilder.collection;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** A generated metadata class with a service created without packages, under SNAKE_CASE. */
+/** A generated metadata class with a service created from a config, under SNAKE_CASE. */
 class GeneratedMetadataSnakeCaseIT extends EmulatorSupport {
 
     @Override
     protected PersistenceService createService(final Firestore firestore) {
-        return PersistenceServiceFactory.create(firestore, PropertyNamingStrategies.SNAKE_CASE);
-    }
-
-    /** The naming strategy is JVM-wide; put the default back for the other tests. */
-    @AfterEach
-    void restoreDefaultNaming() {
-        PersistenceServiceFactory.create(firestore, "", PropertyNamingStrategies.NONE);
+        return PersistenceServiceFactory.create(firestore,
+            PersistenceConfig.builder().namingStrategy(PropertyNamingStrategies.SNAKE_CASE).build());
     }
 
     private SnakeCaseBook book(final String id, final String title, final int year) {
