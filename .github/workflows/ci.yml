@@ -40,7 +40,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: jacoco-report
-          path: firestore-mapper/target/site/jacoco
+          path: |
+            firestore-mapper/target/site/jacoco
+            firestore-mapper-processor/target/site/jacoco
           if-no-files-found: warn
 
   release-dry-run:
@@ -58,7 +60,7 @@ jobs:
       - name: Check sources and javadoc jars exist
         run: |
           status=0
-          for module in firestore-mapper firestore-mapper-migration; do
+          for module in firestore-mapper firestore-mapper-processor firestore-mapper-migration; do
             for kind in sources javadoc; do
               matches=("$module"/target/"$module"-*-"$kind".jar)
               if [ -f "${matches[0]}" ]; then
