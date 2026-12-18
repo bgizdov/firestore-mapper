@@ -16,6 +16,8 @@ mvn -U org.openrewrite.maven:rewrite-maven-plugin:run \
 
 Review the changes with `git diff`, then build.
 
+The recipe moves you to 2.0.0, which behaves like jFirebase 1.6.x. Build and test there, then move to 3.x with [upgrading from 2.x](known-behaviours.md#upgrading-from-2x): 3.0 changes behaviour and needs code changes the recipe does not make.
+
 ## What changes
 
 | Old | New |
